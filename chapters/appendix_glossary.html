@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>부록 1. 용어집 — AI 에이전트 가이드북</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <a href="#main" class="skip-link">본문 바로가기</a>
+  <div class="page-wrapper">
+    <nav class="chapter-nav chapter-nav-top" aria-label="챕터 이동">
+      <a href="part6_usecases.html">← Part 6</a>
+      <span class="nav-toc"><a href="../index.html">목차로 돌아가기</a></span>
+      <a href="appendix_templates_checklists.html">부록 2 →</a>
+    </nav>
+    <main id="main">
+      <article class="chapter-body">
+        <h1 id="부록-용어집">부록. 용어집</h1>
+        <blockquote>
+        <p>본문에서 반복 등장한 핵심 용어를 한 곳에 모아 정리한다. 각 항목은 한국어 표기 + 영문 원어 + 1~3문장 정의로 구성되며, 필요한 경우 이 가이드북 내 해당 파트를 <code>→ Part n</code> 형식으로 덧붙였다. 사전 항목은 본문 해설의 축약이므로, 상세 예시와 문맥은 참조된 파트에서 확인한다.</p>
+        <p>사무직 독자는 개념 계열(A–M의 CLAUDE.md, MCP, Skill, Routine 등)을 우선 훑으면 본문 이해에 충분하다.</p>
+        </blockquote>
+        <h2 id="표기-규칙">표기 규칙</h2>
+        <ul>
+        <li><strong>Routines / Managed Agents 병기 원칙</strong>: 공식 문서 용어는 "Routine"이다. 본문은 Part 4.1까지 "Managed Agents(공식 명칭 Routines)"로 양자를 한 번 병기한 뒤, Part 4.2부터 "Routine"으로 통일한다. 표제어는 두 항목을 모두 두되 교차 참조한다.</li>
+        <li><strong>Model alias 사용</strong>: <code>opus</code>, <code>sonnet</code>, <code>haiku</code>는 릴리스에 따라 실제 매핑이 바뀐다. 재현성이 필요한 문맥(SDK·Routine 정의 등)에서는 전체 ID(<code>claude-opus-4-7</code> 등)를 함께 기재한다. 본문 기준일은 2026-04이다.</li>
+        <li><strong>Agent / Task tool 표기</strong>: Claude Code v2.1.63 이후 내장 위임 도구의 공식 이름은 "Agent"이다. 과거 문서의 "Task tool" 표기는 모두 Agent로 대체한다.</li>
+        <li><strong>MCP transport</strong>: SSE는 deprecated이므로 신규 구성은 stdio 또는 HTTP만 권장한다.</li>
+        <li><strong>Bypass Permissions</strong>: 용어 단독 표기보다 위험성을 함께 표기하는 것을 원칙으로 한다.</li>
+        </ul>
+        <hr>
+        <h2 id="a">A</h2>
+        <ul>
+        <li><strong>ACI(Agent-Computer Interface)</strong> — 에이전트가 다룰 수 있도록 설계한 도구·인터페이스 전반. Anthropic은 "에이전트 성능은 모델의 영리함보다 ACI의 설계 품질에 더 좌우된다"고 강조한다. → Part 1</li>
+        <li><strong>Agent(에이전트)</strong> — LLM이 도구(tools)를 사용해 스스로 계획·행동·재조정하며 과제를 완수하는 시스템. 한 번의 요청-응답으로 끝나는 "LLM 호출"과 구분된다. → Part 1</li>
+        <li><strong>Agent(도구 이름)</strong> — Claude Code 내장 위임 도구. 과거 명칭은 "Task tool"이며 v2.1.63부터 "Agent"로 정식화되었다. 서브에이전트 스폰과 일회성 위임에 모두 쓰이며, 메인 에이전트가 서브에이전트를 부르려면 <code>allowed_tools</code>에 반드시 포함되어야 한다. → Part 3-02, Part 4-01</li>
+        <li><strong>Agentic Loop(에이전틱 루프)</strong> — "사고 → 도구 호출 → 관찰 → 재계획"을 모델 스스로 반복하는 런타임. Claude Code의 실행 모델이며 종료 시점도 모델이 판단한다. → Part 1, Part 4-01</li>
+        <li><strong>Agent SDK / Claude Agent SDK</strong> — Claude Code 엔진을 Python/TypeScript 라이브러리로 호출하는 공식 SDK. 구명칭은 "Claude Code SDK". CLI의 내장 도구·훅·서브에이전트·MCP·Skills·메모리를 거의 1:1로 노출한다. 패키지는 <code>claude-agent-sdk</code>(PyPI), <code>@anthropic-ai/claude-agent-sdk</code>(npm). → Part 4-01</li>
+        <li><strong>Agent Teams(에이전트 팀)</strong> — 별도 세션을 가진 에이전트 여러 개가 병렬로 돌며 공유 태스크 보드·우편함으로 서로 통신하는 구조. 단일 세션 내부 위임인 서브에이전트보다 한 층 위의 아키텍처이며, 서브에이전트가 또 다른 서브에이전트를 스폰할 수 없다는 제약의 공식 우회 경로다. Experimental 단계이고 <code>CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1</code>로 활성화한다. → Part 3-06</li>
+        <li><strong>AGENTS.md</strong> — Cursor·Aider 등 타 에이전트 도구가 읽는 공용 지시 파일. Claude Code는 직접 읽지 않으며 <code>CLAUDE.md</code>에서 <code>@AGENTS.md</code>로 임포트해야 활용된다.</li>
+        <li><strong>Allow / Ask / Deny</strong> — 권한 규칙의 세 종류. 평가 순서는 deny → ask → allow이며 첫 매칭이 승자다. → Part 2, Part 5</li>
+        <li><strong><code>attribution</code>(<code>includeCoAuthoredBy</code>는 deprecated)</strong> — 자동 생성된 커밋·PR의 귀속 문자열을 설정하는 키. Routine의 감사 추적과 결합해 "어떤 에이전트가 어떤 세션에서 만든 변경인가"를 커밋 메시지까지 연결한다. → Part 5</li>
+        <li><strong>Anti-pattern(안티패턴)</strong> — 현장에서 반복되는, 피해야 할 설계·운영 패턴. 가이드북은 각 장 말미와 Part 5·Part 6에 별도 절로 모아 두었다.</li>
+        <li><strong>Auto Memory(자동 메모리)</strong> — Claude가 세션 중 스스로 갱신하는 <code>MEMORY.md</code> 기반 장기 노트. 기본 ON(v2.1.59+)이며 <code>~/.claude/projects/&lt;project&gt;/memory/</code> 하위에 저장되고, 매 세션 시작에는 <code>MEMORY.md</code>의 앞 200줄·25KB만 주입된다. → Part 3-05</li>
+        <li><strong>Auto Mode(자동 모드)</strong> — 권한 모드의 하나로, 분류기 LLM(기본 Opus 4.7)이 "안전"이라 판정한 작업은 프롬프트 없이 자동 승인한다. <code>autoMode.environment/allow/soft_deny</code> 자연어 규칙으로 승인 경계를 조정한다. → Part 2, Part 5</li>
+        <li><strong><code>availableModels</code></strong> — 조직·개인이 선택할 수 있는 모델을 화이트리스트로 고정하는 설정. 모든 작업이 Opus로 몰리는 것을 막는 비용 가드레일로 쓰인다. → Part 5</li>
+        </ul>
+        <h2 id="b">B</h2>
+        <ul>
+        <li><strong>Bash Tool</strong> — Claude Code 내장 쉘 실행 도구. 권한 규칙과 샌드박스가 겹쳐 보호하지만, 파이프·리다이렉션 등 우회 경로가 있어 Bash <code>deny</code>만 단독 방어로 쓰지 않는다. → Part 5</li>
+        <li><strong>Bearer Token(베어러 토큰)</strong> — Routine의 API 트리거 생성 시 <strong>단 한 번만 표시</strong>되는 호출 인증 토큰. 즉시 시크릿 저장소로 옮겨야 하며, 분실 시 재생성 외에는 복구할 수 없다. → Part 4-02</li>
+        <li><strong>Bundled Skill(번들 스킬)</strong> — Claude Code에 기본 탑재된 프롬프트 기반 Skill. <code>/simplify</code>, <code>/debug</code>, <code>/review</code>, <code>/security-review</code>, <code>/loop</code>, <code>/batch</code>, <code>/claude-api</code>, <code>/schedule</code>, <code>/skill-creator</code>, <code>/fewer-permission-prompts</code> 등. <code>disableSkillShellExecution</code> 설정의 <strong>예외</strong>로 여전히 쉘 실행이 가능하다. → Part 3-01</li>
+        <li><strong>Bypass Permissions(<code>bypassPermissions</code>)</strong> — 권한 체크를 모두 건너뛰는 모드. CLI 플래그는 <code>--dangerously-skip-permissions</code>. 관리자는 <code>disableBypassPermissionsMode: "disable"</code>로 조직 전체에서 차단할 수 있다. 프로덕션 자격증명 환경에서는 쓰지 않는 것이 원칙. → Part 2, Part 5</li>
+        </ul>
+        <h2 id="c">C</h2>
+        <ul>
+        <li><strong>Cache Control(<code>cache_control</code>)</strong> — Anthropic API에서 프롬프트 prefix에 <code>{"type": "ephemeral"}</code>을 붙여 해당 구간을 캐시에 올리는 플래그. 히트 시 기본 입력 토큰 가격의 10%로 과금된다. → Part 5</li>
+        <li><strong>Cache Read / Cache Creation Tokens</strong> — API 응답 <code>usage</code>에 함께 실리는 지표. <code>cache_read_input_tokens / (cache_read + cache_creation + input)</code>이 유효 캐시 활용도 지표로 쓰인다. → Part 5</li>
+        <li><strong>Capabilities(MCP)</strong> — MCP 서버가 자신이 제공하는 primitives(tools/resources/prompts)를 선언하는 목록. 목록 변경 시 서버가 <code>list_changed</code> 알림을 보내고 Claude Code는 핫리로드한다. → Part 3-04</li>
+        <li><strong>CLAUDE.md</strong> — 세션 시작 시 로드되는 사람 작성 지침 파일. Managed / Project / User / Local 스코프로 계층화되며 <strong>연결(concat)로 누적</strong>된다. 강제력이 없는 <strong>맥락(context)</strong>이지 규제가 아니라는 점이 핵심이다. → Part 3-05</li>
+        <li><strong>CLAUDE.local.md</strong> — Local 스코프의 <code>CLAUDE.md</code> 변종. 저장소 내부에 두되 git에는 올리지 않는 개인용 지침으로, 상위 <code>CLAUDE.md</code> 위에 누적된다. → Part 3-05</li>
+        <li><strong><code>claudeMdExcludes</code></strong> — 특정 경로의 <code>CLAUDE.md</code> 로딩을 배제하는 설정. 모노레포에서 타 팀의 규칙이 섞여 들어오는 것을 막을 때 쓴다. → Part 3-05</li>
+        <li><strong>Claude Code</strong> — Anthropic 공식 에이전틱 코딩 도구. CLI, IDE 확장, Desktop, Web, iOS, Slack, GitHub Actions, GitLab CI/CD 등 여러 인터페이스에서 동일 엔진을 제공한다. → Part 1, Part 2</li>
+        <li><strong><code>cleanupPeriodDays</code></strong> — 세션 파일 보관 기간(일). 기본 30일, 최솟값 1일. 감사 목적이라면 늘려 두고 주기적으로 외부 저장소로 이관한다. → Part 5</li>
+        <li><strong>Client SDK(<code>anthropic</code> / <code>@anthropic-ai/sdk</code>)</strong> — Claude API를 저수준에서 호출하는 라이브러리. 도구 호출 루프는 개발자가 직접 짜야 한다. Agent SDK와 이름이 비슷하지만 추상화 수준이 다르다. → Part 4-01</li>
+        <li><strong>Compaction(<code>/compact</code>)</strong> — 장기 대화를 요약으로 압축해 컨텍스트 토큰을 회수하는 작업. 프로젝트 루트 <code>CLAUDE.md</code>는 다시 주입되고, Skill 본문은 <strong>각 5,000토큰·합산 25,000토큰</strong> 예산 안에서 최신 호출만 재첨부된다. → Part 3-01, Part 3-05, Part 5</li>
+        <li><strong>Connectors(커넥터)</strong> — claude.ai 계정에 연결된 MCP 서버들(Slack, Google Drive, Gmail, Linear 등). Routines와 Web 인터페이스에서 자동으로 활용된다. → Part 3-04, Part 4-02</li>
+        <li><strong>Context Window(컨텍스트 창)</strong> — 모델이 한 번에 볼 수 있는 토큰 총량. 시스템 프롬프트, <code>CLAUDE.md</code>, 대화 기록, 도구 결과, Skill 본문이 모두 이 예산 안에 들어간다. → Part 3-05</li>
+        <li><strong><code>$CLAUDE_PROJECT_DIR</code> / <code>${CLAUDE_SKILL_DIR}</code> / <code>${CLAUDE_SESSION_ID}</code></strong> — 훅 스크립트·Skill 본문에서 쓰는 런타임 환경 변수. 각각 프로젝트 루트, SKILL.md가 위치한 디렉터리, 현재 세션 ID로 치환된다. → Part 3-01, Part 3-03</li>
+        </ul>
+        <h2 id="d">D</h2>
+        <ul>
+        <li><strong>Desktop Scheduled Tasks</strong> — Claude Code Desktop 앱이 <strong>내 컴퓨터</strong>에서 정해진 시각에 세션을 띄우는 기능. 로컬 파일·VPN 뒤 내부망에 접근할 수 있으나 기기가 켜져 있어야 한다. Routine과 다른 축. → Part 4-02</li>
+        <li><strong><code>disableAllHooks</code> / <code>allowManagedHooksOnly</code></strong> — 훅 전반을 끄거나(User 스코프), 관리자가 배포한 훅만 유효하게 만드는(Managed 스코프) 키. 디버깅 편의로 전자를 쓰면 보안 훅까지 꺼진다는 함정이 있다. → Part 3-03, Part 5</li>
+        <li><strong><code>disableSkillShellExecution</code></strong> — Skill 본문의 <code>!</code>백틱 쉘 실행(동적 컨텍스트 주입)을 정책적으로 차단하는 플래그. 번들·Managed 스킬은 예외. → Part 3-01</li>
+        <li><strong><code>dontAsk</code></strong> — 특정 도구나 경로에 대해 확인 프롬프트를 생략하도록 하는 권한 모드. <code>ask</code> 규칙도 소리 없이 통과시키므로 Bypass Permissions만큼은 아니어도 위험 감도가 높다. → Part 5</li>
+        </ul>
+        <h2 id="e">E</h2>
+        <ul>
+        <li><strong>Effort Level</strong> — 응답에 사용할 추론 강도. <code>low / medium / high / xhigh / max</code>의 다섯 단계이며, 세션·Skill·서브에이전트 단위로 설정할 수 있다. → Part 3-02, Part 4-01</li>
+        <li><strong>Explore Agent</strong> — Claude Code가 기본 탑재하는 서브에이전트. 읽기 전용 탐색(Glob, Grep, Read)에 특화되어 있고, Plan mode에서 자주 호출된다. → Part 3-02, Part 3-05</li>
+        <li><strong>Extended Thinking(확장 추론)</strong> — 모델이 출력 전에 내부 추론을 수행하는 기능. "ultrathink" 키워드로 유도하며, <code>showThinkingSummaries</code>로 요약을 노출할 수 있다. → Part 1</li>
+        </ul>
+        <h2 id="f">F</h2>
+        <ul>
+        <li><strong>Fork(<code>context: fork</code>, Skill frontmatter)</strong> — Skill 본문을 서브에이전트 컨텍스트에서 격리 실행하게 하는 플래그. 사용 시 <code>agent</code>로 실행 프로필을, <code>task</code> 필드로 위임 내용을 <strong>반드시</strong> 지정해야 한다. → Part 3-01</li>
+        <li><strong>Fork Session(<code>fork_session=True</code>)</strong> — Agent SDK에서 기존 세션의 컨텍스트를 복제해 분기된 세션을 만드는 옵션. "같은 상태에서 두 전략을 동시에 시험"하는 A/B 실험에 쓴다. → Part 4-01</li>
+        <li><strong>Function Calling → Tool Use 참조.</strong></li>
+        </ul>
+        <h2 id="g">G</h2>
+        <ul>
+        <li><strong>GitHub Trigger</strong> — Routine의 트리거 중 하나. <code>pull_request.*</code>, <code>release.*</code> 등 저장소 이벤트를 구독해 Routine을 기동한다. <strong>Claude GitHub App 설치가 전제</strong>이며 <code>Author</code>, <code>Title</code>, <code>Labels</code>, <code>Is draft</code> 등으로 필터링할 수 있다. → Part 4-02</li>
+        </ul>
+        <h2 id="h">H</h2>
+        <ul>
+        <li><strong>Haiku 4.5</strong> — 경량·고속 Claude 모델. 탐색·간단 응답·훅 판정 같은 구간에 적합하다. Alias는 <code>haiku</code>.</li>
+        <li><strong>Headless Mode</strong> — CLI의 비대화형 실행. <code>claude -p "..."</code> 형태로 한 번 실행하고 종료되며, 파이프라인의 한 단계로 조립하기 좋다. → Part 2, Part 4-01</li>
+        <li><strong>Hook(훅)</strong> — 라이프사이클 이벤트(<code>PreToolUse</code>, <code>PostToolUse</code>, <code>UserPromptSubmit</code>, <code>SessionStart</code>, <code>Stop</code> 등)에 끼어드는 외부 코드 또는 HTTP 요청. 타입은 <code>command / http / prompt / agent</code> 네 가지이며, 모델 판단과 독립된 <strong>결정론적</strong> 방어선으로 동작한다. 전체 이벤트 카탈로그(<code>PreCompact</code>/<code>PostCompact</code>/<code>StopFailure</code>/<code>PermissionRequest</code>/<code>SubagentStart</code>/<code>SubagentStop</code> 등)는 Part 3.3 참조. → Part 3-03, Part 5</li>
+        </ul>
+        <h2 id="i">I</h2>
+        <ul>
+        <li><strong>Imports(<code>CLAUDE.md</code>)</strong> — <code>@path/to/file</code> 문법으로 다른 마크다운 파일을 재귀 포함하는 기능. 최대 depth 5. 외부 경로 import는 첫 사용 시 승인을 요구하며, 거절하면 해당 import는 영구 비활성된다. → Part 3-05</li>
+        <li><strong>Indirect Prompt Injection(간접 프롬프트 인젝션)</strong> — MCP tool_result, 이슈 본문, 웹페이지, README처럼 <strong>에이전트가 읽는 외부 텍스트</strong>에 악성 지시를 숨기는 공격 기법. → Part 3-04, Part 5</li>
+        <li><strong>Isolation(<code>isolation: worktree</code>)</strong> — 서브에이전트를 임시 git worktree에서 실행해 작업 변경을 격리하는 옵션. 변경이 없으면 자동 정리된다. → Part 3-02</li>
+        </ul>
+        <h2 id="j">J</h2>
+        <ul>
+        <li><strong>JSON-RPC</strong> — MCP가 기반으로 삼는 원격 함수 호출 규약. HTTP 또는 stdio 위에서 요청/응답·알림 메시지를 주고받는다. → Part 3-04</li>
+        </ul>
+        <h2 id="l">L</h2>
+        <ul>
+        <li><strong>Local Scope(로컬 스코프)</strong> — MCP·settings 공통으로 "현재 저장소 + 본인"에 한정되는 범위. settings는 <code>.claude/settings.local.json</code>에 저장되고 <code>.gitignore</code>로 자동 제외된다. MCP의 동명 서버 충돌 해소는 <code>Local &gt; Project &gt; User</code> 순이라 권한·메모리 계층과 방향이 반대라는 점에 주의. → Part 2, Part 3-04</li>
+        </ul>
+        <h2 id="m">M</h2>
+        <ul>
+        <li><strong>Managed Agents</strong> — Routines의 통칭. 공식 문서 용어는 "Routine"이며 이 가이드북은 Part 4.2부터 본문을 Routine으로 통일한다. 클라우드에서 무인 실행되는 관리형 에이전트다. → Part 4-02</li>
+        <li><strong>Managed Settings(Managed Scope)</strong> — 조직 관리자가 배포하는 최상위 설정. 평가 우선순위는 server-managed &gt; MDM/plist·registry &gt; 파일 기반 순이며, 일반 사용자가 override할 수 없다. → Part 2, Part 5</li>
+        <li><strong>Managed MCP Policy Keys</strong> — Managed settings에서 MCP 서버 사용을 제어하는 키 모음. <code>disableMcpjsonServers</code>(프로젝트 <code>.mcp.json</code> 자동 로드 차단), <code>enabledMcpjsonServers</code>·<code>disabledMcpjsonServers</code>(서버명 화이트/블랙리스트), <code>enableAllProjectMcpServers</code>(프로젝트 스코프 일괄 허용) 등이 대표적이다. 조직 단위 공급망 리스크 관리의 1차 장치로 쓰인다. → Part 2, Part 3-04, Part 5</li>
+        <li><strong>MCP(Model Context Protocol)</strong> — AI 에이전트와 외부 도구·데이터 소스를 잇는 오픈 표준 프로토콜. 세 종류 프리미티브(tool / resource / prompt)를 제공하고, stdio·HTTP 전송을 쓴다(SSE는 deprecated). 공식 비유는 "AI 분야의 USB-C". → Part 3-04</li>
+        <li><strong><code>.mcp.json</code></strong> — 팀이 공유하는 프로젝트 스코프 MCP 선언 파일. <code>${VAR}</code>·<code>${VAR:-default}</code> 환경 변수 치환을 지원하며, 첫 사용 시 승인 프롬프트가 뜬다. → Part 3-04</li>
+        <li><strong>MDM(Mobile Device Management)</strong> — 조직이 Managed 설정을 배포하는 OS 수준 경로. macOS의 <code>plist</code>, Windows의 레지스트리가 이에 해당한다. → Part 2</li>
+        <li><strong><code>MEMORY.md</code></strong> — Auto Memory의 인덱스 파일. 세부 토픽은 별도 파일(<code>debugging.md</code> 등)로 분리되고, <code>MEMORY.md</code>는 앞 200줄·25KB만 세션에 주입된다. → Part 3-05</li>
+        <li><strong>Memory Hierarchy(메모리 계층)</strong> — Managed <code>CLAUDE.md</code> &gt; Project <code>CLAUDE.md</code> &gt; User &gt; Local + Auto memory 순서로 <strong>연결 누적</strong>된다. 하위 스코프가 상위를 덮어쓰는 것이 아니라 뒤에 붙는 구조다. → Part 3-05</li>
+        <li><strong>Model Alias(모델 별칭)</strong> — <code>opus</code>, <code>sonnet</code>, <code>haiku</code> 같은 버전 비고정 별칭. 실제 모델 ID는 릴리스에 따라 바뀌므로 재현성이 필요한 문맥에서는 전체 ID를 기재한다.</li>
+        </ul>
+        <h2 id="o">O</h2>
+        <ul>
+        <li><strong>OAuth 2.0</strong> — 원격 MCP 서버와 Claude Code 자체 로그인에 쓰이는 표준 인증 프로토콜. claude.ai 커넥터와 대부분의 HTTP MCP 서버가 OAuth 2.0을 채택하며, 토큰은 안전 저장·자동 갱신된다. → Part 2, Part 3-04</li>
+        <li><strong>OpenTelemetry(OTEL)</strong> — 세션 메트릭·로그를 외부 관측 시스템으로 송출하는 표준. <code>CLAUDE_CODE_ENABLE_TELEMETRY=1</code>로 활성화하며 Grafana·Datadog·New Relic 등과 연동한다. → Part 5</li>
+        <li><strong>Opus 4.7</strong> — Claude 상위 모델. 장기 추론, 복잡 리팩터링, 대형 계획에 적합하다. Agent SDK v0.2.111+가 필요하다. Alias는 <code>opus</code>.</li>
+        </ul>
+        <h2 id="p">P</h2>
+        <ul>
+        <li><strong>Path-specific Rule</strong> — <code>.claude/rules/*.md</code> frontmatter의 <code>paths</code> glob. 지정한 경로의 파일을 Claude가 열람할 때만 해당 rule이 로드된다. → Part 3-05</li>
+        <li><strong>Permissions(권한)</strong> — 도구 사용을 제어하는 allow / ask / deny 규칙의 집합. 스코프는 Managed → Project → User → Local 순서로 병합되고 배열은 합쳐지며, 평가 순서는 고정이다. → Part 2, Part 5</li>
+        <li><strong>Permission Mode(권한 모드)</strong> — <code>default / acceptEdits / plan / auto / dontAsk / bypassPermissions</code>의 6개 모드. 세션 안에서는 Shift+Tab으로 순환 전환하며, <code>permission_mode</code>(SDK) 또는 <code>permissions.defaultMode</code>(settings.json)로 고정한다. → Part 2, Part 4-01</li>
+        <li><strong>Plan Mode</strong> — 읽기 전용으로 코드를 탐색하고 계획 초안을 제출하는 모드. 파일 쓰기와 실행은 사람 승인 후에만 진행되며, <code>showClearContextOnPlanAccept</code>로 승인 시 컨텍스트를 비우도록 할 수 있다. → Part 2, Part 3-05</li>
+        <li><strong>Plugin(플러그인)</strong> — Skills, 서브에이전트, 훅, MCP 서버를 한데 묶어 배포하는 단위. 마켓플레이스로 설치한다. 보안상 플러그인 서브에이전트의 <code>hooks</code>·<code>mcpServers</code>·<code>permissionMode</code>는 무시된다. → Part 3-01, Part 3-02</li>
+        <li><strong>Prompt Caching(프롬프트 캐싱)</strong> — 프롬프트 prefix를 캐시에 저장해 재사용하는 기능. 기본 TTL 5분(1시간 TTL은 beta), 캐시 히트 시 해당 구간은 기본 입력 토큰 가격의 10%로 과금. 최소 캐시 길이는 모델별로 약 2,048~4,096 토큰 수준(정확한 값은 공식 문서 기준). → Part 4-01, Part 5</li>
+        <li><strong>Prompt Chaining(프롬프트 체이닝)</strong> — 사람이 미리 정의한 경로를 따라 LLM 호출을 조립하는 Workflow의 대표 패턴. 라우팅·병렬화와 함께 Anthropic "Building effective agents"가 정의한 기본 패턴. → Part 1</li>
+        <li><strong>Prompt Injection(프롬프트 인젝션)</strong> — 에이전트가 읽는 외부 텍스트나 사용자 입력을 통해 악성 지시를 주입하는 공격. 권한 + 샌드박스 + 훅 + 신뢰 MCP 선택 + 시스템 프롬프트 가이드의 다층 방어로 막는다. → Part 3-03, Part 5</li>
+        </ul>
+        <h2 id="r">R</h2>
+        <ul>
+        <li><strong>ReAct(Reasoning + Acting)</strong> — "생각하고 행동하고 다시 생각한다"를 도식화한 초창기 에이전트 프레임워크의 한 계보. Claude Code의 에이전틱 루프도 동일한 사고 틀에 기반한다. (Part 1 본문에서는 초기 프레임워크의 예로 함께 언급) → Part 1</li>
+        <li><strong>Research Preview</strong> — Anthropic이 기능을 정식 출시 전 제한적으로 공개하는 단계. 엔드포인트·스키마·한도가 변경될 수 있음을 전제로 사용한다. Routines가 대표적. → Part 4-02</li>
+        <li><strong>Routine</strong> — Anthropic 클라우드에서 Schedule·API·GitHub 트리거로 무인 실행되는 Claude Code 구성. 2026-04 기준 research preview 단계이며, 동의어로 "Managed Agents"가 쓰인다. 최소 스케줄 간격은 1시간. → Part 4-02</li>
+        <li><strong>RPA(Robotic Process Automation)</strong> — 사람이 정한 규칙을 기계적으로 실행하는 1세대 자동화. 예외에 약하다는 한계가 LLM·에이전트로의 진화를 촉발했다. → Part 1</li>
+        <li><strong>Rules(<code>.claude/rules/</code>)</strong> — 토픽별로 분리해 두는 지침 md 파일들. path-specific 로딩을 지원하며, 한 덩어리로 커지는 <code>CLAUDE.md</code>의 경량 대안이다. → Part 3-05</li>
+        </ul>
+        <h2 id="s">S</h2>
+        <ul>
+        <li><strong>Sandbox(샌드박싱)</strong> — macOS·Linux·WSL2에서 OS 수준 격리로 bash 자식 프로세스의 파일 I/O와 네트워크를 제한한다. 권한과는 별개의 2차 방어선. <code>failIfUnavailable</code>·<code>allowUnsandboxedCommands</code>로 우회 경로를 잠글 수 있다. → Part 5</li>
+        <li><strong>Schedule Trigger</strong> — Routine 트리거 중 시간 기반 트리거. cron 표현식으로 정의하며 일일·주간 리포트 등 정기 작업에 쓴다. 동시 다발 기동을 피하기 위해 <strong>수 분 단위 스태거 지연</strong>이 걸리며 최소 간격은 1시간. → Part 4-02</li>
+        <li><strong>Session(세션)</strong> — 한 번의 대화 단위. <code>session_id</code>로 재개하거나 <code>fork_session</code>으로 분기할 수 있고, 세션 파일은 <code>cleanupPeriodDays</code> 경과 시 자동 삭제된다. Agent SDK에서는 스트림의 첫 <code>init</code> 메시지에서 <code>session_id</code>를 잡아야 한다. → Part 4-01, Part 5</li>
+        <li><strong><code>settings.json</code></strong> — Claude Code의 설정 파일. Managed / Project(<code>.claude/settings.json</code>) / User(<code>~/.claude/settings.json</code>) / Local(<code>.claude/settings.local.json</code>) 네 계층에 존재하며 우선순위는 Managed &gt; CLI 인자 &gt; Local &gt; Project &gt; User다. → Part 2</li>
+        <li><strong><code>settingSources</code> / <code>setting_sources</code></strong> — Agent SDK에서 어떤 설정 파일 계층을 자동 로드할지 고르는 옵션. 기본값은 보수적이며, 프로덕션에서는 <code>["project"]</code>로 좁혀 개인 <code>~/.claude/</code> 오염을 차단하는 것이 권장된다. → Part 4-01</li>
+        <li><strong>SIEM(Security Information and Event Management)</strong> — 훅이 송출하는 감사 이벤트를 집계·분석하는 조직 보안 플랫폼. 도구 이름·인자·세션 ID를 받아 사고 재구성의 1차 소스로 쓴다. → Part 5</li>
+        <li><strong>Skill</strong> — <code>SKILL.md</code> + 보조 파일로 구성된 재사용 플레이북. 자동 로드되거나 <code>/skill-name</code>으로 호출되며, frontmatter로 도구·모델·호출 정책(<code>disable-model-invocation</code>, <code>user-invocable</code>)과 실행 프로필(<code>context: fork</code>, <code>agent</code>, <code>paths</code>, <code>allowed-tools</code>)을 제어한다. → Part 3-01</li>
+        <li><strong>Slash Command(슬래시 명령)</strong> — <code>/name</code> 형식의 명령. <code>/compact</code>, <code>/memory</code>, <code>/permissions</code>, <code>/status</code>, <code>/cost</code>, <code>/usage</code>, <code>/hooks</code>, <code>/mcp</code>, <code>/schedule</code> 등 내장 커맨드와 Skill 호출이 이 형식으로 통합되어 있다. → Part 3-01</li>
+        <li><strong>Sonnet 4.6</strong> — Claude 범용 모델. 일반적인 개발 워크로드에 기본값으로 쓴다. Alias는 <code>sonnet</code>.</li>
+        <li><strong>Stagger Delay(스태거 지연)</strong> — 동일 시각에 몰린 Routine을 Anthropic이 수 분 단위로 분산시키는 지연. "9시 정각 발송"이 아니라 "9시 전후 발송"으로 여유를 두고 설계해야 한다. → Part 4-02</li>
+        <li><strong>Subagent(서브에이전트)</strong> — 격리된 컨텍스트·도구·권한을 가진 위임형 에이전트. 결과만 메인 대화에 요약으로 반환하며, 서브에이전트 자체는 또 다른 서브에이전트를 스폰할 수 없다. 멀티 레벨이 필요하면 Agent Teams로 간다. → Part 3-02, Part 3-06</li>
+        <li><strong>Supply Chain Risk(공급망 리스크)</strong> — 3rd-party MCP 서버의 업데이트 과정에 악성 코드가 끼어드는 위협. 공식 서버 선호, 버전 고정, 가능하면 로컬 프로세스 서버 선호로 대응한다. → Part 3-04, Part 5</li>
+        </ul>
+        <h2 id="t">T</h2>
+        <ul>
+        <li><strong>Tool(도구)</strong> — 모델이 호출할 수 있는 함수 단위 기능. 내장(Read, Edit, Bash 등), MCP, 사용자 정의의 세 갈래로 구분된다. → Part 1, Part 3-04</li>
+        <li><strong>Tool Use / Function Calling</strong> — LLM이 함수 호출 스펙(스키마)을 읽고 "지금 이 함수를 써야 한다"고 판단해 호출하는 기능. 에이전트가 외부 세계와 연결되는 출발점이다. → Part 1</li>
+        <li><strong>Transcript(트랜스크립트)</strong> — 세션의 전 대화와 도구 호출 로그. 로컬 세션 파일·OTEL 송출·Routines 로그 뷰에서 후행 감사에 쓰인다. → Part 5</li>
+        <li><strong>Transport(MCP 전송)</strong> — MCP 클라이언트–서버 간 통신 방식. 로컬은 stdio, 원격은 HTTP(권장)를 쓰며, SSE는 deprecated이다. → Part 3-04</li>
+        <li><strong>Trigger(트리거)</strong> — Routine을 기동하는 조건. Schedule / API / GitHub 세 종류가 있고 하나의 Routine에 복수로 붙일 수 있다. → Part 4-02</li>
+        </ul>
+        <h2 id="u">U</h2>
+        <ul>
+        <li><strong><code>UserPromptSubmit</code></strong> — 사용자가 프롬프트를 제출한 직후 발화하는 훅 이벤트. 이 시점의 <code>exit 2</code> 차단은 "이 프롬프트 자체를 삭제"로 해석된다. → Part 3-03</li>
+        </ul>
+        <h2 id="w">W</h2>
+        <ul>
+        <li><strong>WebFetch / WebSearch</strong> — 에이전트가 외부 웹 콘텐츠를 조회하는 내장 도구. 권한 규칙은 <code>WebFetch(domain:example.com)</code> 형태로 도메인 단위 제한이 가능하다. → Part 2, Part 5</li>
+        <li><strong>Workflow vs Agent</strong> — Workflow는 사람이 미리 정해둔 경로(프롬프트 체이닝, 라우팅 등)를 따르는 시스템이고, Agent는 경로 자체를 모델이 스스로 결정한다. Anthropic "Building effective agents"의 용어 기준. "가장 단순한 해법에서 출발하라"는 설계 원칙도 함께 나온 문서다. → Part 1</li>
+        <li><strong>Worktree(워크트리)</strong> — git의 워크트리 기능. <code>isolation: worktree</code>로 서브에이전트에 임시 복제본을 제공한다. <code>worktree.symlinkDirectories</code>, <code>worktree.sparsePaths</code> 같은 세부 설정이 있다. → Part 3-02</li>
+        </ul>
+        <hr>
+        <h2 id="참고">참고</h2>
+        <ul>
+        <li>출처: Claude Code 공식 문서(<code>code.claude.com/docs/en/*</code>), Anthropic "Building effective agents" 포스트, Anthropic Prompt Caching·MCP 공식 레퍼런스.</li>
+        <li>수록 기준: (1) 본문 Part 1~6에서 두 번 이상 등장하거나, (2) 공식 문서가 별도 정의를 두고 설명하는 개념을 우선 포함했다.</li>
+        <li>본문에서 한 번만 스치듯 지나간 개별 옵션·커맨드는 의도적으로 제외했다. 각 파트 본문이 용어 첫 등장 시점에 정의를 함께 제시하므로 검색·앞뒤 참조가 쉽다.</li>
+        </ul>
+      </article>
+    </main>
+    <nav class="chapter-nav chapter-nav-bottom" aria-label="챕터 이동">
+      <a href="part6_usecases.html">← Part 6</a>
+      <span class="nav-toc"><a href="../index.html">목차로 돌아가기</a></span>
+      <a href="appendix_templates_checklists.html">부록 2 →</a>
+    </nav>
+    <footer class="page-footer">
+      <p>AI 에이전트 가이드북 · Claude Code로 완성하는 AI 에이전트 실무</p>
+      <p>저자: Giyeon Hwang &lt;<a href="mailto:giyeon.hwang00@gmail.com">giyeon.hwang00@gmail.com</a>&gt;</p>
+    </footer>
+  </div>
+</body>
+</html>

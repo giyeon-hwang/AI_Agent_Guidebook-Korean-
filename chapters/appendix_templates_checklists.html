@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>부록 2. 설정 템플릿·체크리스트 — AI 에이전트 가이드북</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <a href="#main" class="skip-link">본문 바로가기</a>
+  <div class="page-wrapper">
+    <nav class="chapter-nav chapter-nav-top" aria-label="챕터 이동">
+      <a href="appendix_glossary.html">← 부록 1</a>
+      <span class="nav-toc"><a href="../index.html">목차로 돌아가기</a></span>
+      <span class="nav-spacer" aria-hidden="true"></span>
+    </nav>
+    <main id="main">
+      <article class="chapter-body">
+        <h1 id="부록-설정-템플릿체크리스트">부록. 설정 템플릿·체크리스트</h1>
+        <blockquote>
+        <p>이 부록은 본문에서 조각조각 다룬 설정과 절차를 <strong>복붙 가능한 형태</strong>로 모아 둔 것이다. 첫 파이프라인을 설계할 때 "빠진 것이 있는가"를 훑어보는 용도로 쓰기 좋다. 모든 템플릿은 2026-04 기준 공식 문서 표기를 따르며, 자세한 배경은 본문의 해당 파트에서 설명한다. 본문과 중복되는 긴 해설은 생략하고, 각 항목 끝에 <code>→ Part n</code> 형식으로 출처를 표시했다.</p>
+        </blockquote>
+        <p>본 부록은 세 묶음이다.</p>
+        <ul>
+        <li><strong>A. 설정 템플릿</strong> — <code>CLAUDE.md</code>, <code>settings.json</code>(User / Project / Local / Managed), <code>.mcp.json</code>, 서브에이전트 정의, Hook, Routine 설정 스켈레톤을 포함한다.</li>
+        <li><strong>B. 체크리스트</strong> — 첫 세션, 서브에이전트 추가, MCP 서버 도입, Routine 배포, 운영·보안·비용 점검을 단계별로 훑어볼 수 있는 리스트.</li>
+        <li><strong>C. 트러블슈팅 퀵시트</strong> — 현장에서 가장 자주 막히는 지점과 첫 진단 명령.</li>
+        </ul>
+        <hr>
+        <h2 id="a-설정-템플릿">A. 설정 템플릿</h2>
+        <h3 id="a1-claudemd-프로젝트-기본-뼈대-part-35">A.1 <code>CLAUDE.md</code> — 프로젝트 기본 뼈대 (→ Part 3.5)</h3>
+        <p>자동 주입되는 크기는 200줄·25KB 이하로 유지한다. 장황한 예시는 <code>@import</code>로 분리한다.</p>
+        <pre><code class="language-markdown"># &lt;프로젝트명&gt;
+
+        ## 목적
+        - 이 저장소가 해결하는 문제와 주요 사용자 한 문장.
+
+        ## 스택·아키텍처
+        - 언어·프레임워크·주요 서비스(필요 시 3~5줄).
+        - 상세 설계: @docs/ARCHITECTURE.md
+
+        ## 작업 규칙
+        - 테스트를 깨지 말 것. 새 기능에는 테스트 추가.
+        - 커밋 메시지 스타일: Conventional Commits.
+        - `.env`, `secrets/` 아래는 절대 읽거나 커밋하지 않는다.
+
+        ## 하위 에이전트 역할
+        - code-reviewer: 변경 PR의 품질·보안 1차 리뷰. 수정 권한 없음.
+        - tester: 관련 테스트 스위트를 찾아 실행. 프로덕션 코드 수정 금지.
+
+        ## 참조
+        - 타 에이전트 공용 규칙: @AGENTS.md
+        - 도메인 용어: @docs/GLOSSARY.md
+        </code></pre>
+        <h3 id="a2-settingsjson-project-기본-part-2-part-5">A.2 <code>settings.json</code> — Project 기본 (→ Part 2, Part 5)</h3>
+        <p>팀이 공유하는 규칙. <code>.claude/settings.json</code>으로 커밋한다.</p>
+        <pre><code class="language-json">{
+          &quot;permissions&quot;: {
+            &quot;defaultMode&quot;: &quot;default&quot;,
+            &quot;allow&quot;: [
+              &quot;Bash(npm run lint)&quot;,
+              &quot;Bash(npm run test *)&quot;,
+              &quot;Bash(git status)&quot;,
+              &quot;Bash(git diff *)&quot;
+            ],
+            &quot;ask&quot;:   [&quot;Bash(curl *)&quot;, &quot;WebFetch(domain:*)&quot;],
+            &quot;deny&quot;:  [
+              &quot;Read(./.env)&quot;,
+              &quot;Read(./.env.*)&quot;,
+              &quot;Read(./secrets/**)&quot;,
+              &quot;Bash(rm -rf *)&quot;,
+              &quot;Bash(git push --force *)&quot;
+            ]
+          },
+          &quot;cleanupPeriodDays&quot;: 30
+        }
+        </code></pre>
+        <h3 id="a3-settingslocaljson-개인용-실험-설정-part-2">A.3 <code>settings.local.json</code> — 개인용 실험 설정 (→ Part 2)</h3>
+        <p>이 저장소에서 본인만 쓰는 임시 규칙. <strong>git에 올리지 않는다.</strong></p>
+        <pre><code class="language-json">{
+          &quot;permissions&quot;: {
+            &quot;allow&quot;: [&quot;Bash(docker compose *)&quot;]
+          },
+          &quot;env&quot;: {
+            &quot;ANTHROPIC_DEFAULT_MODEL&quot;: &quot;claude-sonnet-4-6&quot;
+          }
+        }
+        </code></pre>
+        <h3 id="a4-claude-settingsjson-user-기본-part-2-part-5">A.4 <code>~/.claude/settings.json</code> — User 기본 (→ Part 2, Part 5)</h3>
+        <p>모든 프로젝트에 따라오는 개인 취향·관측 설정.</p>
+        <pre><code class="language-json">{
+          &quot;theme&quot;: &quot;dark&quot;,
+          &quot;env&quot;: {
+            &quot;CLAUDE_CODE_ENABLE_TELEMETRY&quot;: &quot;1&quot;,
+            &quot;OTEL_METRICS_EXPORTER&quot;: &quot;otlp&quot;,
+            &quot;OTEL_LOGS_EXPORTER&quot;: &quot;otlp&quot;,
+            &quot;OTEL_EXPORTER_OTLP_ENDPOINT&quot;: &quot;https://otel.my-org.internal:4318&quot;
+          },
+          &quot;availableModels&quot;: [
+            &quot;claude-opus-4-7&quot;,
+            &quot;claude-sonnet-4-6&quot;,
+            &quot;claude-haiku-4-5-20251001&quot;
+          ]
+        }
+        </code></pre>
+        <h3 id="a5-managed-settings-조직-강제-정책-part-5">A.5 Managed settings — 조직 강제 정책 (→ Part 5)</h3>
+        <p>관리자가 MDM 등으로 배포한다. 개인이 override하지 못한다.</p>
+        <pre><code class="language-json">{
+          &quot;disableBypassPermissionsMode&quot;: &quot;disable&quot;,
+          &quot;disableAutoMode&quot;: &quot;disable&quot;,
+          &quot;allowManagedPermissionRulesOnly&quot;: true,
+          &quot;allowManagedHooksOnly&quot;: true,
+          &quot;allowManagedMcpServersOnly&quot;: true,
+          &quot;permissions&quot;: {
+            &quot;deny&quot;: [
+              &quot;Bash(rm -rf /*)&quot;,
+              &quot;WebFetch(domain:*.malicious.example)&quot;
+            ]
+          },
+          &quot;allowedMcpServers&quot;: [
+            { &quot;serverName&quot;: &quot;github&quot; },
+            { &quot;serverName&quot;: &quot;sentry&quot; }
+          ],
+          &quot;attribution&quot;: {
+            &quot;includeCoAuthoredBy&quot;: false,
+            &quot;authorName&quot;: &quot;Engineering Platform Team&quot;
+          }
+        }
+        </code></pre>
+        <h3 id="a6-mcpjson-팀-공유-mcp-서버-part-34">A.6 <code>.mcp.json</code> — 팀 공유 MCP 서버 (→ Part 3.4)</h3>
+        <p>저장소 루트에 둔다. 시크릿은 반드시 환경변수 치환으로 분리.</p>
+        <pre><code class="language-json">{
+          &quot;mcpServers&quot;: {
+            &quot;github&quot;: {
+              &quot;transport&quot;: &quot;http&quot;,
+              &quot;url&quot;: &quot;https://api.githubcopilot.com/mcp/&quot;
+            },
+            &quot;db&quot;: {
+              &quot;transport&quot;: &quot;stdio&quot;,
+              &quot;command&quot;: &quot;npx&quot;,
+              &quot;args&quot;: [&quot;-y&quot;, &quot;@bytebase/dbhub@2.3.1&quot;],
+              &quot;env&quot;: {
+                &quot;DSN&quot;: &quot;${READONLY_DB_DSN}&quot;
+              }
+            },
+            &quot;playwright&quot;: {
+              &quot;transport&quot;: &quot;stdio&quot;,
+              &quot;command&quot;: &quot;npx&quot;,
+              &quot;args&quot;: [&quot;-y&quot;, &quot;@playwright/mcp@1.2.0&quot;]
+            }
+          }
+        }
+        </code></pre>
+        <h3 id="a7-서브에이전트-정의-읽기-전용-리뷰어-part-32">A.7 서브에이전트 정의 — 읽기 전용 리뷰어 (→ Part 3.2)</h3>
+        <p><code>.claude/agents/code-reviewer.md</code>.</p>
+        <pre><code class="language-markdown">---
+        name: code-reviewer
+        description: 로컬 변경 또는 PR 코드를 읽고 품질·보안 이슈를 구조화해 보고. 수정은 하지 않는다.
+        tools: Read, Glob, Grep
+        model: sonnet
+        memory: project
+        permissionMode: plan
+        ---
+
+        You are a senior code reviewer.
+
+        입력: 변경된 파일 경로 또는 PR 번호.
+        출력: (1) 이슈 목록 — 파일:라인, 심각도(high/med/low), 근거. (2) 개선안 — 코드 스니펫 포함. (3) 추가 확인이 필요한 항목 한 줄.
+
+        규칙:
+        - 수정은 하지 않는다. 제안만 돌려준다.
+        - 보안 관련 지적은 가장 먼저 보고한다.
+        - 자신 없는 항목은 &quot;불확실&quot;로 명시한다.
+        </code></pre>
+        <h3 id="a8-서브에이전트-정의-격리된-탐색자-part-32">A.8 서브에이전트 정의 — 격리된 탐색자 (→ Part 3.2)</h3>
+        <p><code>.claude/agents/explorer.md</code>.</p>
+        <pre><code class="language-markdown">---
+        name: explorer
+        description: 저장소 전수 탐색·후보 파일 압축 요약 전담. 수백 파일을 훑어야 할 때 호출.
+        tools: Glob, Grep, Read
+        model: haiku
+        isolation: worktree
+        ---
+
+        You are a code explorer.
+
+        - 메인이 전달한 키워드·패턴으로 파일 후보를 추린다.
+        - 각 후보의 역할을 1~2줄로 요약한다.
+        - 최종 반환은 Markdown 표 한 개: 파일 경로 | 역할 | 근거 스니펫(≤120자).
+        </code></pre>
+        <h3 id="a9-hook-위험-명령-사전-차단-part-33">A.9 Hook — 위험 명령 사전 차단 (→ Part 3.3)</h3>
+        <p><code>settings.json</code>에 병합.</p>
+        <pre><code class="language-json">{
+          &quot;hooks&quot;: {
+            &quot;PreToolUse&quot;: [
+              {
+                &quot;matcher&quot;: &quot;Bash&quot;,
+                &quot;hooks&quot;: [
+                  {
+                    &quot;type&quot;: &quot;command&quot;,
+                    &quot;command&quot;: &quot;node ./scripts/guard-dangerous-bash.js&quot;
+                  }
+                ]
+              },
+              {
+                &quot;matcher&quot;: &quot;Write|Edit&quot;,
+                &quot;hooks&quot;: [
+                  {
+                    &quot;type&quot;: &quot;command&quot;,
+                    &quot;command&quot;: &quot;node ./scripts/scan-secrets.js&quot;
+                  }
+                ]
+              }
+            ],
+            &quot;SessionEnd&quot;: [
+              {
+                &quot;hooks&quot;: [
+                  { &quot;type&quot;: &quot;command&quot;, &quot;command&quot;: &quot;./scripts/session-summary.sh&quot; }
+                ]
+              }
+            ]
+          }
+        }
+        </code></pre>
+        <p>훅 스크립트는 JSON을 stdin으로 받고, 차단하려면 exit code 2와 stderr 메시지를 돌려주면 된다.</p>
+        <h3 id="a10-skill-프런트매터-part-31">A.10 Skill 프런트매터 (→ Part 3.1)</h3>
+        <p><code>~/.claude/skills/weekly-digest/SKILL.md</code>.</p>
+        <pre><code class="language-markdown">---
+        name: weekly-digest
+        description: 지정한 Slack 채널의 지난 7일 메시지를 주제별로 요약해 Drive에 저장
+        allowed-tools: mcp__slack__list_messages mcp__gdrive__create_document
+        disable-model-invocation: false
+        paths: [&quot;**/*.md&quot;]
+        ---
+
+        절차:
+        1. #marketing, #campaign 두 채널의 최근 7일 메시지를 읽어 온다.
+        2. &quot;캠페인&quot;, &quot;일정 변경&quot;, &quot;고객 피드백&quot; 세 주제로 그룹핑한다.
+        3. 표 형식 요약과 3줄 헤드라인을 붙여 Drive &quot;주간 요약&quot; 폴더에 새 문서로 저장.
+        </code></pre>
+        <h3 id="a11-routine-설정-주간-리포트-part-42">A.11 Routine 설정 — 주간 리포트 (→ Part 4.2)</h3>
+        <p>UI/API로 생성하는 Routine의 논리적 스켈레톤.</p>
+        <pre><code class="language-yaml">name: weekly-marketing-digest
+        trigger:
+          type: schedule
+          cron: &quot;45 8 * * MON&quot;      # 매주 월 08:45
+          timezone: Asia/Seoul
+        prompt: |
+          Google Drive의 `마케팅팀/주간일지` 폴더에서 지난 7일간 추가·수정된 문서를 찾고,
+          핵심을 다섯 줄로 요약한다. Analytics 커넥터에서 지난 주 CTR·CVR을 뽑아
+          지지난 주 대비 증감을 계산한다. &quot;이번 주 우선순위 3개&quot;는 지난 주 결정사항에서 추론한다.
+          최종 결과는 리드의 Slack DM으로 전송하고, `#team-marketing-weekly`에
+          붙여넣을 수 있는 Markdown 블록을 포함한다.
+        connectors:
+          - google-drive
+          - slack
+          - analytics
+        environment:
+          default: true
+        repositories: []
+        secrets:
+          - SLACK_LEAD_DM_USER_ID
+        model: claude-opus-4-7
+        branch_policy:
+          allowed_prefix: &quot;claude/&quot;
+          block_main_push: true
+        audit:
+          include_co_authored_by: false
+          author_name: &quot;Weekly Digest Routine&quot;
+        </code></pre>
+        <hr>
+        <h2 id="b-체크리스트">B. 체크리스트</h2>
+        <h3 id="b1-첫-세션-체크리스트-part-2">B.1 첫 세션 체크리스트 (→ Part 2)</h3>
+        <ul>
+        <li>[ ] Claude Code CLI / IDE 플러그인 / Desktop 중 하나 설치 완료.</li>
+        <li>[ ] <code>claude login</code> 또는 Console API Key로 인증 완료.</li>
+        <li>[ ] <code>claude -v</code>로 버전 확인. 이 책 기준은 v2.x 계열.</li>
+        <li>[ ] <code>~/.claude/settings.json</code>에 본인 취향(모델·테마·OTEL) 반영.</li>
+        <li>[ ] 새 저장소라면 <code>/init</code>으로 <code>CLAUDE.md</code> 초안 생성 → 손으로 200줄 이내로 다듬기.</li>
+        <li>[ ] 팀 공유 저장소라면 <code>.claude/settings.json</code>을 커밋. 개인 실험은 <code>settings.local.json</code>으로 분리.</li>
+        <li>[ ] <code>permissions.deny</code>에 <code>.env</code>·<code>secrets/</code> 포함 여부 확인.</li>
+        <li>[ ] <code>/status</code>로 현재 적용된 설정·훅·MCP 서버 한 번 점검.</li>
+        </ul>
+        <h3 id="b2-서브에이전트-추가-체크리스트-part-32">B.2 서브에이전트 추가 체크리스트 (→ Part 3.2)</h3>
+        <ul>
+        <li>[ ] 이 에이전트가 <strong>한 가지 책임</strong>만 맡도록 정의했는가.</li>
+        <li>[ ] <code>description</code>에 "언제 이 에이전트를 꺼낼지"가 구체적으로 적혀 있는가.</li>
+        <li>[ ] <code>tools</code> 화이트리스트로 도구를 최소화했는가. 읽기 전용이면 Write/Edit 제거.</li>
+        <li>[ ] <code>model</code>을 과제 성격에 맞췄는가(탐색·요약은 Haiku, 설계는 Opus).</li>
+        <li>[ ] 시스템 프롬프트 본문에 메인이 아는 암묵 규칙을 <strong>명시</strong>했는가(<code>CLAUDE.md</code>는 상속되지 않음).</li>
+        <li>[ ] 결과 보고 형식(무엇을 했나 / 산출물 / 다음 결정 포인트 3단)을 본문에 박아 두었는가.</li>
+        <li>[ ] 수동으로 파일을 추가했다면 세션을 재시작하거나 <code>/agents</code>를 열어 목록을 재로드했는가.</li>
+        </ul>
+        <h3 id="b3-mcp-서버-도입-체크리스트-part-34">B.3 MCP 서버 도입 체크리스트 (→ Part 3.4)</h3>
+        <ul>
+        <li>[ ] <strong>연결 전에</strong>: 공식 커넥터(claude.ai Connectors)로 먼저 시도했는가.</li>
+        <li>[ ] 서버 출처가 신뢰 가능한가(공식, 대기업, 활발한 메인테이너).</li>
+        <li>[ ] 패키지 버전을 <code>@latest</code>가 아닌 <strong>고정 버전</strong>(예: <code>@2.3.1</code>)으로 박았는가.</li>
+        <li>[ ] 시크릿은 환경변수 치환(<code>${VAR}</code>)으로 분리하고 평문으로 <code>.mcp.json</code>에 적지 않았는가.</li>
+        <li>[ ] 처음에는 <strong>읽기 전용 도구만</strong> 권한에 올렸는가. 쓰기는 도구 단위로 좁혀 승격한다.</li>
+        <li>[ ] <code>mcp__&lt;server&gt;__&lt;tool&gt;</code> 문법으로 <code>deny</code> 목록을 명시했는가(특히 <code>send</code>, <code>delete</code>, <code>transfer</code> 계열).</li>
+        <li>[ ] 대용량 응답이 예상된다면 <code>MAX_MCP_OUTPUT_TOKENS</code>·페이징을 점검했는가.</li>
+        <li>[ ] 팀 공유라면 <code>.mcp.json</code>을 커밋하고, 조직 통제가 필요하면 Managed <code>allowedMcpServers</code>·<code>allowManagedMcpServersOnly</code>를 설정했는가.</li>
+        </ul>
+        <h3 id="b4-routine-배포-체크리스트-part-42">B.4 Routine 배포 체크리스트 (→ Part 4.2)</h3>
+        <ul>
+        <li>[ ] <strong>무엇이 잘못되면 사람이 알 수 있는가</strong>—트리거 실패·타임아웃·권한 오류 알람 경로.</li>
+        <li>[ ] 초기에는 <strong>최종 게시가 아니라 DM·초안 문서</strong>로 결과를 보내도록 설계했는가.</li>
+        <li>[ ] 저장소 브랜치 정책(<code>claude/</code> 접두사, main 푸시 차단) 확인.</li>
+        <li>[ ] API 트리거의 <strong>Bearer 토큰</strong>을 발급 즉시 시크릿 매니저로 옮겼는가.</li>
+        <li>[ ] 스케줄 빈도가 <strong>정말 필요한 주기</strong>인가(5분 → 30분으로만 바꿔도 6배 절감).</li>
+        <li>[ ] 커밋·PR <code>attribution</code>을 설정해 Routine 산출물임을 식별 가능하게 했는가.</li>
+        <li>[ ] 세션 파일·OTEL 중 <strong>최소 하나</strong>는 수집 중인가(무인 실행의 1차 감사선).</li>
+        </ul>
+        <h3 id="b5-운영보안비용-월간-점검-part-5">B.5 운영·보안·비용 월간 점검 (→ Part 5)</h3>
+        <ul>
+        <li>[ ] <code>/usage</code>로 이번 달 토큰 사용량과 추세 확인.</li>
+        <li>[ ] <code>availableModels</code> 가드레일이 조직 의도대로 작동 중인가.</li>
+        <li>[ ] 프롬프트 캐시 유효 활용도(<code>cache_read / (cache_read + cache_creation + input)</code>) 대시보드 확인.</li>
+        <li>[ ] <code>cleanupPeriodDays</code> 설정과 세션 파일 보관 정책이 컴플라이언스와 일치하는가.</li>
+        <li>[ ] Managed 설정에서 <code>disableBypassPermissionsMode: "disable"</code>·<code>disableAutoMode: "disable"</code>이 유지되고 있는가.</li>
+        <li>[ ] 지난달 <strong>권한 거부(deny) 이벤트</strong>를 한 번 훑어 패턴을 확인—정당한 차단인지, 규칙을 풀어줘야 할지 판단.</li>
+        <li>[ ] 훅 HTTP 송출이 성공하고 있는가(실패한 훅은 조용히 스킵될 수 있음).</li>
+        <li>[ ] 키·토큰(MCP, Routine Bearer, OAuth client secret) 로테이션 주기 도래 여부.</li>
+        </ul>
+        <hr>
+        <h2 id="c-트러블슈팅-퀵시트">C. 트러블슈팅 퀵시트</h2>
+        <table>
+        <thead>
+        <tr>
+        <th>증상</th>
+        <th>첫 진단</th>
+        <th>본문 참조</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr>
+        <td>만든 서브에이전트가 목록에 안 보인다</td>
+        <td>세션 재시작 또는 <code>/agents</code> 재로드</td>
+        <td>Part 3.2</td>
+        </tr>
+        <tr>
+        <td><code>/skill-creator</code>가 안 보인다</td>
+        <td><code>/skill-creator:skill-creator</code>(플러그인 네임스페이스) 시도</td>
+        <td>Part 3.1</td>
+        </tr>
+        <tr>
+        <td>MCP 서버가 "connecting"에서 멈춘다</td>
+        <td><code>MCP_TIMEOUT</code> 상향, stdio면 의존성 설치 로그 확인</td>
+        <td>Part 3.4</td>
+        </tr>
+        <tr>
+        <td><code>.env</code>가 읽혔다</td>
+        <td>Project <code>settings.json</code>의 <code>permissions.deny</code>에 <code>Read(./.env*)</code> 추가</td>
+        <td>Part 2, 5</td>
+        </tr>
+        <tr>
+        <td>캐시가 안 먹힌다</td>
+        <td>고정 prefix가 최소 길이(Opus/Haiku ≥4096, Sonnet ≥2048 토큰)인지 확인</td>
+        <td>Part 5</td>
+        </tr>
+        <tr>
+        <td>Routine이 main에 푸시했다</td>
+        <td>브랜치 정책 <code>claude/</code> 접두사·main 푸시 차단 확인, attribution 점검</td>
+        <td>Part 4.2</td>
+        </tr>
+        <tr>
+        <td>훅이 안 먹는다</td>
+        <td><code>/status</code>에서 실제 로드 여부, Managed <code>allowManagedHooksOnly</code> 충돌 확인</td>
+        <td>Part 3.3, 5</td>
+        </tr>
+        <tr>
+        <td>claude.ai에서 만든 Skill이 CLI에서 안 보인다</td>
+        <td>두 환경은 동기화되지 않음. 같은 SKILL.md를 Claude Code 경로에 별도로 둔다</td>
+        <td>Part 3.1</td>
+        </tr>
+        <tr>
+        <td>서브에이전트가 <code>CLAUDE.md</code> 규칙을 무시</td>
+        <td><code>CLAUDE.md</code>는 상속되지 않음. 본문에 명시하거나 <code>skills</code> 필드로 주입</td>
+        <td>Part 3.2</td>
+        </tr>
+        <tr>
+        <td>비용이 갑자기 튀었다</td>
+        <td><code>/cost</code>·<code>/usage</code>, Opus 남용 여부, <code>/compact</code>·<code>/clear</code> 리듬</td>
+        <td>Part 5</td>
+        </tr>
+        </tbody>
+        </table>
+        <hr>
+        <p>이 부록의 템플릿과 체크리스트는 "출발선"이지 완성품이 아니다. 자기 팀의 실제 사고 사례가 하나 쌓일 때마다 해당 체크리스트에 한 줄을 더해 가는 습관이, 결국 이 책에서 받아 갈 가장 현실적인 자산이 된다.</p>
+      </article>
+    </main>
+    <nav class="chapter-nav chapter-nav-bottom" aria-label="챕터 이동">
+      <a href="appendix_glossary.html">← 부록 1</a>
+      <span class="nav-toc"><a href="../index.html">목차로 돌아가기</a></span>
+      <span class="nav-spacer" aria-hidden="true"></span>
+    </nav>
+    <footer class="page-footer">
+      <p>AI 에이전트 가이드북 · Claude Code로 완성하는 AI 에이전트 실무</p>
+      <p>저자: Giyeon Hwang &lt;<a href="mailto:giyeon.hwang00@gmail.com">giyeon.hwang00@gmail.com</a>&gt;</p>
+    </footer>
+  </div>
+</body>
+</html>

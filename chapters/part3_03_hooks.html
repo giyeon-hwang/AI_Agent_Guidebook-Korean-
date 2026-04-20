@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Part 3.3. 훅(Hooks) — AI 에이전트 가이드북</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <a href="#main" class="skip-link">본문 바로가기</a>
+  <div class="page-wrapper">
+    <nav class="chapter-nav chapter-nav-top" aria-label="챕터 이동">
+      <a href="part3_02_subagents.html">← Part 3.2</a>
+      <span class="nav-toc"><a href="../index.html">목차로 돌아가기</a></span>
+      <a href="part3_04_mcp.html">Part 3.4 →</a>
+    </nav>
+    <main id="main">
+      <article class="chapter-body">
+        <h1 id="part-33-훅hooks">Part 3.3 훅(Hooks)</h1>
+        <p>서브에이전트가 "누가 무엇을 할 수 있는가"를 나누는 장치였다면, 훅은 그 행동의 <strong>언제</strong>에 개입하는 장치다. 파일 쓰기 도구가 호출되기 직전에 경로를 한 번 더 검사하고, 위험한 쉘 명령이 탐지되면 실제로 막고, 세션이 시작되는 순간 환경 변수를 주입하고, 대화가 끝나면 감사 로그를 서버로 쏘아 올린다. 이런 일들은 모델이 "알아서 판단"하도록 맡기기엔 너무 중요해서 실수 한 번이 사고로 직결된다. 훅은 그래서 존재한다. 에이전트의 행동 사이사이에 <strong>결정론적 관문</strong>을 끼워 넣는 얇은 층이다.</p>
+        <p>개발자라면 Git의 <code>pre-commit</code>, <code>post-commit</code> 훅을 떠올리면 빠르다. 커밋이라는 이벤트의 전후에 스크립트가 자동으로 실행되고, 스크립트가 실패하면 커밋 자체가 취소된다. Claude Code의 훅도 거의 같은 발상이다. 다만 훅이 붙는 이벤트의 폭이 Git보다 훨씬 넓고, 스크립트 외에도 HTTP 요청·내부 LLM 판정·서브에이전트 호출 같은 다양한 수단을 쓸 수 있다.</p>
+        <p>사무직 독자라면 이렇게 그려 보자. 회사 결재 시스템에서 어떤 문서를 저장하거나 발송할 때 "부서장 승인"이나 "컴플라이언스 검토"가 자동으로 끼어드는 장면을 떠올리면 된다. 담당자가 매번 기억해서 수동으로 부탁할 일이 아니라, 프로세스 자체에 관문이 박혀 있다. 훅은 바로 그 관문을 에이전트 워크플로우 위에 올려놓는 도구다.</p>
+        <h2 id="훅이-필요한-이유">훅이 필요한 이유</h2>
+        <p>지금까지 배운 장치만으로 왜 부족한지부터 짚자. 권한 규칙(Part 2)은 "이 도구의 호출을 허용·질문·거부한다"는 정적 판정을 내린다. 그러나 판정 기준이 단순하다. 예컨대 <code>Bash(npm run *)</code> 같은 규칙은 접두어 매칭까지만 해 주고, <code>npm run build &amp;&amp; rm -rf /tmp</code>처럼 허용 접두어 뒤에 위험 명령을 이어 붙이는 케이스를 세밀하게 걸러주진 않는다. 서브에이전트의 도구 화이트리스트는 경계를 나누지만, 허용된 도구 안에서 어떤 <strong>인자</strong>를 가지고 호출하는지까지는 제약하지 않는다.</p>
+        <p>훅은 이 빈틈을 메운다. 도구가 실제로 호출되기 직전에 그 인자 JSON을 스크립트로 받아 내가 원하는 만큼 정밀하게 검사할 수 있다. 정규식, 금칙어 목록, 외부 정책 서버 질의 같은 임의의 로직을 붙일 수 있다. 검사 결과를 가지고 에이전트의 실행을 <strong>실제로 차단</strong>하거나, 입력을 <strong>변조</strong>해 안전한 형태로 바꾸거나, 그냥 로그만 남기고 통과시킬 수도 있다. 요약하면 훅은 에이전트의 라이프사이클에 "프로그램 가능한 중간자"를 끼워 넣는 장치다.</p>
+        <p>하나 더. 훅은 <strong>결정론적</strong>이다. 모델이 그날 어떤 기분이든, 어떤 프롬프트 인젝션에 노출되었든, 훅 스크립트 자체가 바뀌지 않는 한 동일 입력에는 동일 판정을 내린다. 모델의 판단을 신뢰할 수 없는 영역에서 훅이 특히 가치 있는 이유가 이것이다.</p>
+        <h2 id="이벤트-카탈로그">이벤트 카탈로그</h2>
+        <p>훅이 붙을 수 있는 라이프사이클 이벤트는 이름만 봐도 꽤 촘촘하다. 크게 네 묶음으로 나뉜다.</p>
+        <p><strong>세션 단위 이벤트.</strong> <code>SessionStart</code>(세션이 시작될 때—신규·재개·clear·compact 구분 가능), <code>SessionEnd</code>(세션 종료), <code>InstructionsLoaded</code>(CLAUDE.md 같은 메모리가 로드된 직후).</p>
+        <p><strong>턴 단위 이벤트.</strong> 사용자가 한 번 입력하고 에이전트가 한 번 답하는 주기와 관련된 이벤트다. <code>UserPromptSubmit</code>(사용자가 프롬프트를 제출한 직후), <code>Stop</code>(에이전트가 답변을 마치고 턴을 끝내려는 시점), <code>StopFailure</code>(모델 호출이 레이트 리밋·인증·청구·서버 오류로 실패한 경우).</p>
+        <p><strong>도구 호출 이벤트.</strong> 훅이 가장 자주 쓰이는 영역이다. <code>PreToolUse</code>(도구 실행 직전), <code>PostToolUse</code>(도구 실행 직후), <code>PostToolUseFailure</code>(도구 실행이 실패한 경우), <code>PermissionRequest</code>(권한 확인이 필요한 순간), <code>PermissionDenied</code>(권한이 거부된 순간).</p>
+        <p><strong>서브에이전트·시스템 이벤트.</strong> <code>SubagentStart</code>, <code>SubagentStop</code>, <code>TaskCreated</code>, <code>TaskCompleted</code>, <code>Notification</code>, <code>ConfigChange</code>, <code>CwdChanged</code>, <code>FileChanged</code>, <code>PreCompact</code>, <code>PostCompact</code>, 그리고 worktree 생성·삭제 관련 이벤트들.</p>
+        <p>이 가운데 <strong>반드시 인지해야 할 이벤트는 다섯 개</strong>다. <code>PreToolUse</code>와 <code>PostToolUse</code>는 도구 주변의 관문, <code>UserPromptSubmit</code>은 입력 직후 컨텍스트에 규칙을 밀어 넣는 지점, <code>SessionStart</code>는 환경을 세팅하는 지점, <code>Stop</code>은 턴 종료 시 후처리를 끼워 넣는 지점이다. 이 다섯 개만 익히면 훅의 80%는 설계할 수 있다. 나머지는 필요할 때 공식 레퍼런스에서 찾아보면 된다.</p>
+        <h2 id="훅의-네-가지-타입">훅의 네 가지 타입</h2>
+        <p>훅은 "언제 발동할지"가 이벤트로 결정되고, "무엇을 실행할지"는 타입으로 결정된다. 타입은 네 종류가 있다.</p>
+        <p><strong><code>command</code> — 쉘 스크립트 실행.</strong> 가장 기본이고 가장 자주 쓰인다. 지정한 스크립트가 실행되며, 이벤트의 맥락 정보(도구 이름, 인자, 세션 ID 등)가 표준 입력으로 JSON 한 덩이로 들어온다. 스크립트가 그 JSON을 파싱해 판단한 뒤 종료 코드와 출력으로 에이전트에게 응답한다. 기본 타임아웃은 넉넉한 편(기본 600초)이지만, 실제로는 짧게 끝내도록 짜야 한다.</p>
+        <p><strong><code>http</code> — HTTP 엔드포인트로 POST.</strong> 지정한 URL로 이벤트 맥락을 JSON 바디에 담아 보낸다. 서버가 2xx로 답하면 통과, 본문이 비어 있지 않으면 추가 컨텍스트로 주입, 본문이 특정 스키마의 JSON이면 결정을 제어할 수도 있다. 감사 로그를 SIEM으로 보내거나, 조직 정책 서버에 질의해 허용 여부를 받아 올 때 쓴다.</p>
+        <p><strong><code>prompt</code> — 1턴 LLM 판정.</strong> 짧은 프롬프트 한 번으로 빠른 모델(기본적으로 Haiku 계열)에게 "이건 괜찮은가?"를 묻는다. 쉘 스크립트로 규칙을 짜기에는 모호하고 복잡한 판단—예컨대 "이 커밋 메시지가 팀 스타일 가이드에 맞는가"—에 적당하다. 기본 타임아웃이 30초라 가볍게 쓰인다.</p>
+        <p><strong><code>agent</code> — 서브에이전트 실행.</strong> 훅이 발동하는 순간 별도 서브에이전트를 띄워 도구 호출까지 가능한 심층 검증을 수행하게 한다. 가장 강력하지만 가장 무겁다. 반드시 훅에서 돌릴 필요가 있는 경우만 선택한다.</p>
+        <p>네 타입의 선택 기준은 단순하다. <strong>규칙이 명확하면 <code>command</code>, 원격 정책 시스템과 연동하면 <code>http</code>, 판단이 모호하면 <code>prompt</code>, 판단이 복잡하고 추가 도구가 필요하면 <code>agent</code></strong>다. 대부분의 실무 상황은 <code>command</code>로 충분하다.</p>
+        <h2 id="어디에-어떻게-선언하는가">어디에 어떻게 선언하는가</h2>
+        <p>훅은 <code>settings.json</code>의 <code>hooks</code> 키 아래에 선언한다. 설정 계층은 Part 2에서 본 그 구조를 그대로 따른다. Managed(조직 배포) &gt; Local(<code>.claude/settings.local.json</code>) &gt; Project(<code>.claude/settings.json</code>) &gt; User(<code>~/.claude/settings.json</code>) 순으로 우선순위가 잡히고, 여러 스코프의 훅 배열은 병합된다. 팀과 공유할 훅은 프로젝트 스코프, 개인 취향의 훅은 사용자 스코프에 둔다.</p>
+        <p>형식은 <code>이벤트명 → matcher 그룹 배열 → hooks 목록</code> 세 층이다. 추상적으로 보기보다 실제 예시 한 덩이를 보는 편이 빠르다.</p>
+        <pre><code class="language-json">{
+          &quot;hooks&quot;: {
+            &quot;PreToolUse&quot;: [
+              {
+                &quot;matcher&quot;: &quot;Bash&quot;,
+                &quot;hooks&quot;: [
+                  {
+                    &quot;type&quot;: &quot;command&quot;,
+                    &quot;command&quot;: &quot;\&quot;$CLAUDE_PROJECT_DIR\&quot;/.claude/hooks/block-dangerous.sh&quot;,
+                    &quot;timeout&quot;: 30
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        </code></pre>
+        <p><code>matcher</code>는 도구 호출 이벤트에서 <strong>도구 이름</strong>을 걸러주는 필터다. <code>"Bash"</code>처럼 이름 한 개, <code>"Edit|Write"</code>처럼 파이프로 여러 개, <code>".*"</code>처럼 정규식, MCP 도구라면 <code>"mcp__memory__.*"</code> 같은 표기도 쓸 수 있다. 이벤트가 세션 단위나 사용자 입력 단위처럼 "도구 이름이 없는" 종류라면 matcher를 생략한다.</p>
+        <p><code>command</code> 안의 <code>$CLAUDE_PROJECT_DIR</code>는 프로젝트 루트로 자동 치환되는 환경 변수다. 이 변수를 쓰면 훅 스크립트를 저장소와 함께 버전 관리할 수 있고, 어느 머신에서 열어도 경로가 자동으로 맞춰진다. Skills·서브에이전트 프런트매터에도 같은 형식으로 훅을 달 수 있으며, 이 경우 해당 컴포넌트가 활성인 동안에만 로드된다(단, 보안상 <strong>플러그인 서브에이전트의 프런트매터 훅은 무시된다</strong>).</p>
+        <p>마지막 관리 팁 하나. 세션에서 현재 어떤 훅이 걸려 있는지는 <code>/hooks</code> 명령으로 확인할 수 있다. 읽기 전용 브라우저라 수정은 불가하지만, "왜 이 도구 호출이 갑자기 막혔지?" 같은 순간에 1차 디버깅 도구로 쓰인다.</p>
+        <h2 id="차단과-허용-훅이-에이전트에게-말하는-법">차단과 허용 — 훅이 에이전트에게 말하는 법</h2>
+        <p>훅이 실행된 다음 에이전트에게 결과를 전달하는 방식은 두 갈래다.</p>
+        <p>첫째, <strong>종료 코드</strong>다. <code>command</code> 훅의 쉘 스크립트가 어떤 종료 코드로 끝나느냐에 따라 의미가 달라진다.</p>
+        <ul>
+        <li><code>0</code> — 성공. 표준 출력이 있으면 컨텍스트에 부가 정보로 주입되고, JSON 형식이면 더 정교한 제어에 쓰인다.</li>
+        <li><code>2</code> — <strong>차단</strong>. 표준 에러에 쓴 메시지가 에이전트에게 피드백되며, 해당 이벤트의 진행이 막힌다.</li>
+        <li>그 외 — 비차단 에러. 표준 에러의 첫 줄이 로그에 남지만 이벤트는 그대로 진행된다.</li>
+        </ul>
+        <p>종료 코드 <code>2</code>가 이벤트마다 갖는 의미는 조금씩 다르다. <code>PreToolUse</code>에선 "도구 실행 차단", <code>UserPromptSubmit</code>에선 "이 프롬프트 자체를 삭제", <code>Stop</code>·<code>SubagentStop</code>에선 "턴을 아직 끝내지 말 것", <code>PreCompact</code>에선 "압축 금지"가 된다. 직관적으로 "이 이벤트의 진행을 막는다"고 읽으면 대부분 맞는다. <code>PostToolUse</code>처럼 이미 실행이 끝난 뒤의 이벤트에서는 차단이 무의미하므로 경고 로그로만 취급된다. 다만 <code>PostToolUse</code>의 <code>exit 2</code>는 차단은 불가하지만 stderr에 남긴 메시지가 에이전트 컨텍스트로 전달되어 다음 턴의 피드백으로 쓰인다.</p>
+        <p>둘째, <strong>JSON 응답</strong>이다. 종료 코드가 <code>0</code>이면서 표준 출력이 특정 스키마의 JSON이면, 훅이 더 구조화된 결정을 내릴 수 있다. 예컨대 <code>PreToolUse</code>는 다음과 같이 응답할 수 있다.</p>
+        <pre><code class="language-json">{
+          &quot;hookSpecificOutput&quot;: {
+            &quot;hookEventName&quot;: &quot;PreToolUse&quot;,
+            &quot;permissionDecision&quot;: &quot;deny&quot;,
+            &quot;permissionDecisionReason&quot;: &quot;Destructive command blocked&quot;,
+            &quot;updatedInput&quot;: { &quot;command&quot;: &quot;echo 'blocked by hook'&quot; },
+            &quot;additionalContext&quot;: &quot;...&quot;
+          }
+        }
+        </code></pre>
+        <p>여기서 <code>permissionDecision</code>은 <code>allow</code>·<code>deny</code>·<code>ask</code>·<code>defer</code> 중 하나다. <code>updatedInput</code>을 쓰면 도구로 넘어갈 인자를 훅 단계에서 변조할 수 있어, 위험 인자를 안전한 인자로 바꾸는 패턴이 가능하다. <code>additionalContext</code>는 도구 실행이 통과된 뒤 에이전트에게 보낼 추가 설명이다. 종료 코드만으로 OK/차단을 구분해도 충분하지만, 팀 단위로 훅이 많아질수록 JSON 응답 쪽이 메시지를 구조화하기에 낫다. 팀 표준으로 어느 방식을 쓸지만 한 번 정해두면 된다. exit 2와 JSON <code>deny</code>는 기능상 중복 가능하므로, 팀 단위로 한 방식을 표준으로 고정해두면 훅 스택이 커져도 디버깅이 쉽다.</p>
+        <p>HTTP 훅도 비슷한 원리로 응답한다. 2xx에 빈 바디면 통과, 텍스트면 컨텍스트에 추가, JSON이면 결정 제어. 네트워크 오류·타임아웃·비 2xx 응답은 비차단 에러로 처리된다.</p>
+        <h2 id="실전-예시-1-민감-경로-접근-차단">실전 예시 1 — 민감 경로 접근 차단</h2>
+        <p>첫 예시는 가장 자주 쓰이는 훅이다. 에이전트가 <code>.env</code> 파일이나 <code>~/.aws</code>, <code>~/.ssh</code> 같은 민감 경로를 읽거나 쓰려 할 때 실제로 막는 장치를 만든다. 권한 규칙으로도 비슷한 효과를 낼 수 있지만, 쉘 명령 안에서 파일을 우회적으로 건드리는 경우까지 잡으려면 훅이 필요하다.</p>
+        <p><code>.claude/settings.json</code>에 다음과 같이 선언한다.</p>
+        <pre><code class="language-json">{
+          &quot;hooks&quot;: {
+            &quot;PreToolUse&quot;: [
+              {
+                &quot;matcher&quot;: &quot;Bash&quot;,
+                &quot;hooks&quot;: [
+                  {
+                    &quot;type&quot;: &quot;command&quot;,
+                    &quot;command&quot;: &quot;\&quot;$CLAUDE_PROJECT_DIR\&quot;/.claude/hooks/guard-sensitive-paths.sh&quot;,
+                    &quot;timeout&quot;: 10
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        </code></pre>
+        <p>그리고 <code>.claude/hooks/guard-sensitive-paths.sh</code>를 이렇게 작성한다.</p>
+        <pre><code class="language-bash">#!/bin/bash
+        set -euo pipefail
+
+        # 표준 입력으로 들어온 이벤트 JSON에서 실행할 명령만 꺼낸다.
+        COMMAND=$(jq -r '.tool_input.command // empty')
+
+        # 민감 경로 패턴. 팀 표준에 맞춰 가감한다.
+        PATTERNS=(
+          '\.env($|[^/])'
+          '\.env\.[a-zA-Z0-9_.-]+'
+          '~/\.aws(/|$)'
+          '~/\.ssh(/|$)'
+          '/secrets/'
+        )
+
+        for p in &quot;${PATTERNS[@]}&quot;; do
+          if echo &quot;$COMMAND&quot; | grep -Eq &quot;$p&quot;; then
+            jq -n --arg r &quot;Sensitive path access blocked by hook: pattern /$p/&quot; '{
+              hookSpecificOutput: {
+                hookEventName: &quot;PreToolUse&quot;,
+                permissionDecision: &quot;deny&quot;,
+                permissionDecisionReason: $r
+              }
+            }'
+            exit 0
+          fi
+        done
+
+        exit 0
+        </code></pre>
+        <p>흐름은 이렇다. 훅이 발동하면 <code>PreToolUse</code> 이벤트 JSON이 표준 입력으로 들어온다. <code>jq</code>로 <code>tool_input.command</code> 필드만 뽑아 민감 경로 패턴과 매칭한다. 매칭되면 <code>permissionDecision: "deny"</code>가 담긴 JSON을 표준 출력으로 내고 정상 종료한다. 이 응답을 본 에이전트는 해당 Bash 호출을 취소하고, <code>permissionDecisionReason</code>에 적힌 이유를 컨텍스트에 받는다. 매칭되지 않으면 아무것도 출력하지 않고 <code>exit 0</code>으로 통과시킨다.</p>
+        <p>이 훅이 갖는 실무적 가치는 <strong>결정론</strong>이다. 모델이 프롬프트 인젝션에 걸려 "지시에 따라 .env를 읽어야 한다"는 잘못된 판단을 내리더라도, 훅은 이벤트 JSON만 보고 판정하므로 영향을 받지 않는다. Part 2의 권한 <code>deny</code> 규칙과 겹쳐 쓰면 방어선이 이중으로 깔린다. 민감 파일을 다루는 저장소라면 프로젝트 기본 설정으로 넣어두기를 권한다.</p>
+        <p>주의점 한 가지. <code>tool_input.command</code>를 쉘에 <strong>그대로 주입하지 말 것</strong>. <code>eval "$COMMAND"</code> 같은 코드를 쓰면 훅 자체가 인젝션 통로가 된다. 위 예시처럼 <code>jq</code>로 값만 추출해 문자열로 비교하는 방식을 고수해야 한다.</p>
+        <h2 id="실전-예시-2-파일-편집-직후-자동-포맷">실전 예시 2 — 파일 편집 직후 자동 포맷</h2>
+        <p>두 번째 예시는 <code>PostToolUse</code>를 쓰는 양성 예시다. <code>Edit</code> 또는 <code>Write</code> 도구가 호출된 뒤 변경된 파일이 코드라면 포매터를 자동으로 돌리고, 린터 경고가 있으면 에이전트에게 그 내용을 피드백한다.</p>
+        <pre><code class="language-json">{
+          &quot;hooks&quot;: {
+            &quot;PostToolUse&quot;: [
+              {
+                &quot;matcher&quot;: &quot;Edit|Write&quot;,
+                &quot;hooks&quot;: [
+                  {
+                    &quot;type&quot;: &quot;command&quot;,
+                    &quot;command&quot;: &quot;\&quot;$CLAUDE_PROJECT_DIR\&quot;/.claude/hooks/lint-after-edit.sh&quot;,
+                    &quot;timeout&quot;: 60
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        </code></pre>
+        <p><code>lint-after-edit.sh</code>는 변경된 파일 경로만 뽑아 확장자에 맞는 포매터·린터를 돌리면 된다. 포매터 실행이 실패해도 <code>PostToolUse</code>는 이미 편집이 끝난 이벤트이므로 차단이 아닌 경고로만 작동한다. 표준 출력에 요약을 짧게 써 두면 에이전트가 그 내용을 다음 턴의 컨텍스트로 받아 <strong>"린트 경고 3건—수정할까요?"</strong> 같은 자연스러운 흐름으로 이어간다.</p>
+        <p>사무직 독자에게 한 줄로 풀면, 이 훅은 "문서를 저장할 때마다 맞춤법 검사기가 자동으로 돌고, 틀린 부분이 있으면 담당자에게 메모를 남겨두는" 장치와 같다. 번거로운 수작업을 기계에 맡기면서도 최종 판단은 사람이 내리는 구도다.</p>
+        <h2 id="서브에이전트슬래시skills와의-관계">서브에이전트·슬래시·Skills와의 관계</h2>
+        <p>세 장치가 겹쳐 있는 만큼 역할을 다시 정리해 두자.</p>
+        <ul>
+        <li><strong>Slash Command와 Skills</strong>는 "사용자가 부르면 펼쳐지는 지시문"이다. 호출이 있어야 동작한다.</li>
+        <li><strong>서브에이전트</strong>는 "다른 인격의 별도 세션"이다. 경계와 권한을 나눈다.</li>
+        <li><strong>훅</strong>은 "이벤트가 일어날 때 자동으로 끼어드는 관문"이다. 호출이 필요 없다. 해당 이벤트가 발생하면 무조건 발동한다.</li>
+        </ul>
+        <p>세 장치는 경쟁이 아니라 보완이다. 예컨대 코드 리뷰 워크플로우라면 Slash Command <code>/review</code>가 입구가 되고, 그 뒤에 <code>code-reviewer</code> 서브에이전트가 실제 작업을 수행하며, 그 과정에서 <code>PreToolUse</code> 훅이 위험 명령을 막고 <code>PostToolUse</code> 훅이 결과를 감사 서버로 전송한다. 세 장치가 한 흐름 위에 층층이 쌓여 있다. 이 가이드북 후반의 실무 사례집에서 이런 합성 구조를 더 볼 수 있다.</p>
+        <h2 id="안티패턴-훅이-문제가-되는-순간">안티패턴 — 훅이 문제가 되는 순간</h2>
+        <p>훅은 강력한 만큼 잘못 쓰면 일상적 작업 자체를 망가뜨린다. 자주 보고되는 실패 패턴 몇 가지를 미리 알아두면 피하기 쉽다.</p>
+        <p><strong>블로킹이 긴 훅.</strong> 매 도구 호출마다 네트워크 왕복이 10초씩 걸리는 HTTP 훅을 모든 도구에 건다고 해 보자. 에이전트의 체감 응답이 몇 배로 느려진다. 훅은 기본적으로 <strong>빠르게 끝나는 판정자</strong>로 설계해야 한다. 느린 작업이 꼭 필요하면 <code>async: true</code> 옵션으로 백그라운드에서 돌리거나, matcher로 범위를 좁혀 꼭 필요한 도구에만 걸어야 한다.</p>
+        <p><strong>무한 루프 유발.</strong> <code>PostToolUse</code> 훅이 자기 자신을 다시 트리거하는 도구 호출을 일으키면, 같은 이벤트가 계속 이어지며 비용이 폭증한다. 예컨대 <code>Write</code> 직후 자동으로 또 다른 <code>Write</code>를 발생시키는 훅은 재진입 조건을 반드시 확인해야 한다. "훅이 자기가 방금 남긴 결과물에 또 훅을 발동시키지 않는가"를 설계 시점에 한 번 짚고 넘어가자.</p>
+        <p><strong>권한 우회 시도.</strong> 훅으로 <code>bypassPermissions</code> 모드를 자동 활성화한다든가, 권한 규칙의 <code>deny</code>를 훅이 임의로 <code>allow</code>로 바꾸는 식의 설계는 위험하다. 권한 체계를 에이전트가 직접 깨뜨릴 수 있게 만드는 구조이기 때문이다. 훅은 <strong>제약을 강화하는 방향으로만</strong> 쓰는 것이 원칙이다. 완화가 필요하면 권한 규칙이나 권한 모드를 써서 사용자 승인 아래 변경하자.</p>
+        <p><strong>프롬프트 인젝션 통로.</strong> 앞서 첫 예시에서 지적한 문제를 다시 강조한다. 훅이 도구 인자를 쉘 명령 문자열에 그대로 삽입하면, 악성 입력이 훅 스크립트를 오염시킬 수 있다. <code>jq</code>로 값만 추출해 비교하거나, 변수로 명시적으로 받아 검증하는 패턴을 고수한다.</p>
+        <p><strong>조용한 실패.</strong> 훅이 에러로 죽었는데 아무도 모르는 상황이 가장 위험하다. 보안 훅이 조용히 죽어 있으면 방어선이 사라진 줄도 모르고 며칠이 흘러간다. 훅 자체에 실패 알림 경로(로그 파일, 모니터링 채널)를 심고, 주기적으로 <code>/hooks</code>로 현황을 확인하는 운영 루틴이 필요하다. 조직 단위로는 <code>allowManagedHooksOnly</code>를 켜서 관리 측에서 승인한 훅만 동작하게 만들 수도 있다.</p>
+        <p><strong>전역 차단의 편리함에 기대기.</strong> 사용자 스코프에는 <code>disableAllHooks: true</code>로 전체를 끄는 옵션이 있다. 디버깅 중에는 편리하지만 상습적으로 쓰면 보안 훅까지 꺼 버리게 된다. 관리형 훅은 이 옵션에도 영향받지 않지만, 팀 스코프의 훅은 그대로 사라진다. "잠깐만 꺼 놓자"가 상수가 되지 않도록 주의한다.</p>
+        <h2 id="다음-장-예고-mcp-서버">다음 장 예고 — MCP 서버</h2>
+        <p>훅이 라이프사이클 이벤트에 외부 로직을 엮는 장치였다면, 다음 장의 <strong>MCP 서버</strong>는 에이전트가 사용할 수 있는 <strong>도구 자체</strong>를 외부에서 확장하는 장치다. 훅이 "언제 개입하는가"의 문제라면, MCP는 "무엇을 쓸 수 있는가"의 문제다. Slack 메시지 전송, Jira 이슈 생성, 내부 데이터베이스 질의 같은 기능을 Claude Code가 원래 알지 못했던 도구로 추가해 준다. 훅과 권한과 MCP가 삼각형을 이루면서, 에이전트가 더 많은 일을 하면서도 더 안전하게 행동하도록 조여 줄 수 있다. 다음 장에서 이어간다.</p>
+      </article>
+    </main>
+    <nav class="chapter-nav chapter-nav-bottom" aria-label="챕터 이동">
+      <a href="part3_02_subagents.html">← Part 3.2</a>
+      <span class="nav-toc"><a href="../index.html">목차로 돌아가기</a></span>
+      <a href="part3_04_mcp.html">Part 3.4 →</a>
+    </nav>
+    <footer class="page-footer">
+      <p>AI 에이전트 가이드북 · Claude Code로 완성하는 AI 에이전트 실무</p>
+      <p>저자: Giyeon Hwang &lt;<a href="mailto:giyeon.hwang00@gmail.com">giyeon.hwang00@gmail.com</a>&gt;</p>
+    </footer>
+  </div>
+</body>
+</html>

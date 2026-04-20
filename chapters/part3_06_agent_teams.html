@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Part 3.6. 에이전트 팀(Agent Teams) — AI 에이전트 가이드북</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <a href="#main" class="skip-link">본문 바로가기</a>
+  <div class="page-wrapper">
+    <nav class="chapter-nav chapter-nav-top" aria-label="챕터 이동">
+      <a href="part3_05_memory_context.html">← Part 3.5</a>
+      <span class="nav-toc"><a href="../index.html">목차로 돌아가기</a></span>
+      <a href="part4_01_agent_sdk.html">Part 4.1 →</a>
+    </nav>
+    <main id="main">
+      <article class="chapter-body">
+        <h1 id="part-36-에이전트-팀agent-teams">Part 3.6 에이전트 팀(Agent Teams)</h1>
+        <p>Part 3.2의 마지막 절에서 우리는 중요한 경계선 하나를 남겨 두었다. <strong>서브에이전트는 또 다른 서브에이전트를 스폰할 수 없다.</strong> 메인과 하위, 두 단계로 조직도의 깊이가 고정된다. 혼자 지시하고 여러 조수를 거느리는 구조까지는 가능하지만, 그 조수들이 서로 대화하거나, 자기들끼리 업무를 나눠 잡거나, 필요할 때 다른 조수에게 메시지를 보내는 일은 불가능하다. 메인이 모든 통신의 허브가 되어야 한다.</p>
+        <p>이 제약을 뚫고 가는 공식 경로가 <strong>Agent Teams(에이전트 팀)</strong> 다. 서브에이전트가 "한 세션 내부의 위임"이었다면, 팀은 "서로 동등한 여러 세션의 협업"이다. 각 팀원이 자기 창을 가지고 독립적으로 돌고, 공유 태스크 보드를 같이 보고, 우편함을 통해 직접 메시지를 주고받는다.</p>
+        <p>먼저 세 가지 경고를 문장 안에 박아 두고 시작한다. 첫째, <strong>이 기능은 Experimental(실험 단계)</strong> 이다. 사용 설계가 언제든 바뀔 수 있다. 둘째, <strong>Claude Code v2.1.32 이상</strong>이 필요하고 기본은 꺼져 있다. 환경 변수로 명시적으로 켜야 쓸 수 있다. 셋째, <strong>비용이 무겁다.</strong> 공식 문서는 팀원을 플랜 모드로 돌릴 때 기준으로 "약 7배의 토큰"을 쓴다고 못 박는다. 이 장의 정보는 2026년 4월 18일 기준이며, 이후 스펙이 갱신될 수 있다.</p>
+        <h2 id="팀의-구성-리드-팀원-공유-보드-우편함">팀의 구성 — 리드, 팀원, 공유 보드, 우편함</h2>
+        <p>팀을 이루는 요소는 네 개다.</p>
+        <ul>
+        <li><strong>팀 리드(Team lead)</strong> — 팀을 생성한 메인 세션 자신. 고정이다. 도중에 다른 팀원으로 이양되지 않으며, 리드가 끝나면 팀도 닫힌다.</li>
+        <li><strong>팀원(Teammates)</strong> — 리드가 스폰한 <strong>독립된 Claude Code 인스턴스</strong>들. 각자 자기 컨텍스트 창, 자기 도구 루프를 가진다.</li>
+        <li><strong>공유 태스크 리스트</strong> — pending → in progress → completed 상태를 오가는 공용 할 일 보드. 팀원들이 여기에 태스크를 만들고, 의존성을 걸고, 자기 몫을 가져가(claim) 처리하고 완료 표시한다. 파일 잠금으로 경쟁 조건을 막는다.</li>
+        <li><strong>메일박스(Mailbox)</strong> — 팀원 간 직접 메시지 통로. 도착 시 자동으로 배달되므로 상대가 폴링할 필요가 없다.</li>
+        </ul>
+        <p>이 네 요소의 상태는 홈 디렉터리 아래에 남는다. 팀 멤버 구성은 <code>~/.claude/teams/{team-name}/config.json</code>, 태스크 큐는 <code>~/.claude/tasks/{team-name}/</code>에 저장된다. 프로젝트 스코프로 팀 구성을 고정할 수는 없다—저장소 안의 <code>.claude/teams/</code>는 현재 무시된다. 팀은 개인 환경에 귀속된 "지금 이 자리에서 만드는 임시 조직"에 가깝다.</p>
+        <p>컨텍스트의 격리는 서브에이전트보다 한 단계 더 깊다. 팀원 각자는 <strong>자기 환경의</strong> <code>CLAUDE.md</code>, MCP 서버, Skills을 스스로 자동 로드한다. 리드의 대화 히스토리는 팀원에게 자동으로 전달되지 않는다. 팀원이 알아야 할 맥락이 있다면 스폰 시점의 프롬프트에 풀어 적어 주어야 한다. 서브에이전트도 이 점은 같지만, 팀에서는 세션이 완전히 별개로 도는 만큼 "말하지 않은 것은 전해지지 않는다"는 감각이 더 엄격하게 적용된다.</p>
+        <h2 id="서브에이전트와의-결정적-차이">서브에이전트와의 결정적 차이</h2>
+        <p>Part 3.2에서 본 서브에이전트가 "결과 요약만 돌려주는 위임형 하위"라면, 팀원은 "대등한 동료 세션"이다. 표로 정리한다.</p>
+        <table>
+        <thead>
+        <tr>
+        <th></th>
+        <th>서브에이전트</th>
+        <th>에이전트 팀</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr>
+        <td>컨텍스트</td>
+        <td>자기 창, 메인에 요약만 반환</td>
+        <td>자기 창, 완전히 독립</td>
+        </tr>
+        <tr>
+        <td>커뮤니케이션</td>
+        <td>메인하고만 대화</td>
+        <td>팀원끼리 메시지 교환</td>
+        </tr>
+        <tr>
+        <td>조율 주체</td>
+        <td>메인이 일일이 오케스트레이션</td>
+        <td>공유 태스크 보드로 자율 조율</td>
+        </tr>
+        <tr>
+        <td>적합 작업</td>
+        <td>"결과만 보면 되는" 좁은 위임</td>
+        <td>토론·상호 검증이 이득인 복합 작업</td>
+        </tr>
+        <tr>
+        <td>토큰 비용</td>
+        <td>낮음(요약 반환)</td>
+        <td>높음(팀원마다 별도 인스턴스)</td>
+        </tr>
+        <tr>
+        <td>하위 스폰</td>
+        <td>불가</td>
+        <td>팀원도 불가(중첩 팀 금지)</td>
+        </tr>
+        <tr>
+        <td>사용자 직접 상호작용</td>
+        <td>불가(메인 경유)</td>
+        <td>가능(Shift+Down 순환 / 팬 클릭)</td>
+        </tr>
+        </tbody>
+        </table>
+        <p>요지는 단순하다. 서브에이전트는 <strong>"해 놓고 요약해 오라"</strong> 용도이고, 팀은 <strong>"같이 논의하며 일하라"</strong> 용도다. 리뷰 항목이 단발이고 최종 결과물만 필요하면 서브에이전트가 거의 언제나 더 싸고 빠르다. 반면 서로 다른 관점이 부딪혀 품질이 올라가는 문제—보안 대 성능, 프런트 대 백엔드, 가설 대 반증—에서는 팀이 제 값을 한다. 서브에이전트는 혼자 열심히 일해도 자기 관점 한 겹 안에서 결론을 낸다. 팀원들은 서로를 확인한다.</p>
+        <p>또 한 가지 중요한 차이. 팀원은 <strong>사용자와 직접 마주 앉을 수 있다</strong>. 서브에이전트는 언제나 메인을 통해서만 사용자를 만난다. 팀에서는 사용자가 Shift+Down으로 세션을 순환하거나, 분리 팬 모드에서 팬을 클릭해 특정 팀원에게 직접 질문할 수 있다. 이 통로가 열려 있다는 점이 "토론"을 현실에서 돌아가게 만든다.</p>
+        <h2 id="활성화와-설정">활성화와 설정</h2>
+        <p>팀 기능은 기본이 꺼져 있다. 두 곳을 설정한다.</p>
+        <p><strong>환경 변수 혹은 settings 켜기.</strong> <code>CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1</code>을 환경 변수로 내보내거나 <code>settings.json</code>의 <code>env</code> 블록에 넣는다.</p>
+        <pre><code class="language-json">{
+          &quot;env&quot;: {
+            &quot;CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS&quot;: &quot;1&quot;
+          }
+        }
+        </code></pre>
+        <p><strong>디스플레이 모드 선택.</strong> 팀원 세션을 어떻게 보여 줄지 결정하는 설정이다. 이것은 프로젝트가 아니라 <strong>글로벌</strong> <code>~/.claude.json</code>에 둔다. <code>teammateMode</code>의 값은 세 가지다.</p>
+        <pre><code class="language-json">{
+          &quot;teammateMode&quot;: &quot;auto&quot;
+        }
+        </code></pre>
+        <p>한 번의 세션만 다른 모드로 띄워 보고 싶다면 CLI에서 <code>claude --teammate-mode in-process</code>로 덮는다. 두 모드의 실제 체감 차이는 다음과 같다.</p>
+        <table>
+        <thead>
+        <tr>
+        <th>모드</th>
+        <th>요구 환경</th>
+        <th>동작 방식</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr>
+        <td><strong>in-process</strong></td>
+        <td>별다른 요구 없음</td>
+        <td>팀원들이 리드의 터미널을 공유한다. <strong>Shift+Down</strong>으로 세션 순환, <strong>Enter</strong>로 현재 팀원 세션 입장, <strong>Esc</strong>로 팀원 턴 인터럽트, <strong>Ctrl+T</strong>로 태스크 리스트 토글.</td>
+        </tr>
+        <tr>
+        <td><strong>Split panes</strong></td>
+        <td>tmux 또는 iTerm2 (+ it2 CLI + Python API)</td>
+        <td>팀원마다 자기 팬을 가진다. 팬을 클릭해 상호작용한다. iTerm2에서는 <code>tmux -CC</code>로 진입.</td>
+        </tr>
+        </tbody>
+        </table>
+        <p>VS Code 내장 터미널, Windows Terminal, Ghostty는 현재 스플릿 팬을 지원하지 않으므로 이 환경들에서는 <strong>in-process 모드만</strong> 쓸 수 있다. 비개발자 독자는 이 두 번째 줄이 유용하다. <strong>tmux·iTerm2는 개발자 영역이다. 처음에는 <code>teammateMode: "in-process"</code>로 시작하라.</strong> 단축키 Shift+Down과 Ctrl+T만 익혀 두면 CLI 경험이 적더라도 세션 전환과 진행 상황 확인이 곧장 통한다.</p>
+        <h2 id="팀-만들기-조율하기-끝내기-전부-자연어로">팀 만들기, 조율하기, 끝내기 — 전부 자연어로</h2>
+        <p>여기가 이 장에서 가장 자주 오해가 발생하는 지점이다. <strong>팀 전용 슬래시 커맨드나 서브 커맨드는 없다.</strong> <code>/team</code>, <code>/teammates</code>, <code>claude team</code> 같은 명령은 존재하지 않는다. 팀 운영은 전부 <strong>리드에게 자연어로 지시</strong>하는 방식으로 이뤄진다. 리드가 내부 도구(SendMessage, TaskCreate 등)를 호출해 실제 작업을 수행한다.</p>
+        <p>진입 경로는 두 가지다. 첫째는 사용자가 먼저 "팀을 만들어 달라"고 말하는 경우, 둘째는 Claude가 병렬화 가능한 일을 감지하고 "팀을 구성해도 될까요?"라고 제안하는 경우다. 두 번째의 경우에도 사용자의 승인이 있어야 실제로 팀이 만들어진다.</p>
+        <p>리드에게 줄 프롬프트 예시 세 가지를 보자.</p>
+        <ul>
+        <li><strong>생성</strong> — "보안, 성능, 테스트 커버리지 세 관점에서 이 PR을 동시에 검토할 수 있게 팀원 3명으로 팀을 구성해 줘. 팀원 이름은 <code>security</code>, <code>perf</code>, <code>coverage</code>로. 각자 변경 전에는 반드시 계획을 먼저 제출하고 내 승인을 받도록."</li>
+        <li><strong>업무 지시</strong> — "<code>security</code>에게는 <code>src/auth/</code> 경로를, <code>perf</code>에게는 <code>src/api/</code> 경로를 맡겨. 공유 태스크 보드에 각자 서브태스크를 올리고, 의존이 있으면 dependency를 걸어 줘."</li>
+        <li><strong>종료</strong> — "<code>security</code> 팀원에게 종료 요청 보내 줘. 모든 팀원이 닫힌 뒤 팀 정리도 부탁해."</li>
+        </ul>
+        <p>세 번째 예시에서 보듯 <strong>종료도 리드의 요청으로 시작된다</strong>. 팀원은 요청을 받아 현재 턴·도구 호출을 마무리한 뒤 정리하고 닫힌다. 사유가 있으면 팀원이 종료를 거절할 수 있는데, 이 경우 리드에게 사유와 함께 보고된다. 팀 자체를 정리하려면 <strong>모든 팀원이 먼저 셧다운되어 있어야</strong> 한다. 한 번에 우르르 닫히지 않는다는 점이 처음 쓰는 사람을 당황하게 한다.</p>
+        <p>한 가지 유용한 장치로 <strong>계획 승인 관문(plan approval gate)</strong> 이 있다. 스폰 프롬프트에 "변경 전에는 계획을 먼저 제출하고 승인을 받아라"라고 지시해 두면, 팀원은 파괴적 작업 직전에 계획을 리드에게 올린다. 리드(또는 리드를 통해 사용자)가 승인하면 진행, 반려하면 피드백과 함께 재제출한다. 비가역 작업이 많은 팀 작업에서 일상적으로 넣는 가드다.</p>
+        <h2 id="커뮤니케이션-직접-메시지와-브로드캐스트">커뮤니케이션 — 직접 메시지와 브로드캐스트</h2>
+        <p>팀원 간 통신은 두 가지 원초 명령 위에 얹혀 있다.</p>
+        <ul>
+        <li><strong>message</strong> — 특정 팀원 하나에게 보내는 1:1 메시지.</li>
+        <li><strong>broadcast</strong> — 팀원 전원에게 뿌리는 메시지.</li>
+        </ul>
+        <p>도착 시 자동 배달되므로 받는 쪽이 "메일함을 확인"하는 동작을 할 필요가 없다. 팀 조율용 이 도구들(SendMessage, 태스크 관리 도구)은 <strong>서브에이전트의 <code>tools</code> 화이트리스트와 무관하게 언제나 활성화</strong>되어 있다. 팀을 돌리려면 이들이 반드시 있어야 하기 때문이다.</p>
+        <p>여기서 자주 밟는 함정이 브로드캐스트다. 이야기는 이렇게 흘러간다. 리드가 "전원에게 현재 상태 공유해"라고 한 번 broadcast를 쓰면 N명이 N번 받아 N번 응답한다. 응답이 또 다른 broadcast를 부르면 대화가 기하급수로 폭주한다. <strong>broadcast는 진짜로 전원이 공유해야 하는 공지(팀 목표 변경, 치명 이슈 발견 등)에만 쓴다.</strong> 1:1 업무 조정은 message로 충분하다. 비용이 거의 선형으로 팀 크기에 비례하므로, broadcast 남용은 그대로 토큰 청구서에 나타난다.</p>
+        <h2 id="공유-태스크-리스트-자율-조율의-엔진">공유 태스크 리스트 — 자율 조율의 엔진</h2>
+        <p>팀의 조율은 리드가 일일이 지시해서만 이뤄지는 게 아니다. 리드와 팀원 모두가 공유 태스크 리스트에 태스크를 만들고, 의존성을 걸고, 자기가 맡을 수 있는 것을 가져간다. 파일 잠금이 깔려 있어 두 팀원이 동시에 같은 태스크를 가져가는 경쟁 조건은 발생하지 않는다. 의존성이 해결되지 않은 태스크는 클레임할 수 없다. 완료 시점에는 완료 표시를 찍어야 하고, 이 표시를 보고 의존하는 태스크들이 풀린다.</p>
+        <p>in-process 모드에서는 <strong>Ctrl+T</strong>로 태스크 리스트를 언제든 토글해 현재 상태를 눈으로 확인할 수 있다. "지금 누가 뭘 하고 있고 대기 중인 태스크는 뭐가 있나"를 한눈에 보게 해주는 장치다. 팀이 돌아가는 동안 이 패널을 열어 두는 습관이 초반의 혼란을 크게 줄인다.</p>
+        <p>유의할 점은 팀원이 <strong>완료 표시를 깜빡할 수 있다</strong>는 것이다. 그 결과 의존하던 태스크가 영영 풀리지 않고 팀 전체가 정체되는 일이 현장에서 자주 보고된다. 리드가 주기적으로 태스크 보드를 확인하고 막힌 태스크를 "이거 이미 끝난 거 아니야? 완료 표시해 줘"라고 수동으로 찔러 주는 역할이 여전히 필요하다.</p>
+        <h2 id="서브에이전트-정의-재사용-무엇이-적용되고-무엇은-아닌가">서브에이전트 정의 재사용 — 무엇이 적용되고 무엇은 아닌가</h2>
+        <p>이미 <code>.claude/agents/</code>에 정의해 둔 서브에이전트가 있다면 그 이름으로 팀원을 스폰할 수 있다. 프로젝트·사용자·플러그인·CLI 스코프 전부가 대상이다. 다만 <strong>모든 필드가 그대로 적용되지는 않는다</strong>.</p>
+        <ul>
+        <li><strong>적용되는 것:</strong> <code>tools</code> 화이트리스트, <code>model</code>, 그리고 정의 파일의 <strong>본문</strong>은 팀원의 시스템 프롬프트에 <strong>덧붙는다</strong>(교체가 아니라 append).</li>
+        <li><strong>적용되지 않는 것:</strong> <code>skills</code>, <code>mcpServers</code>. 이 둘은 팀원이 <strong>자기 환경에서</strong> 일반 세션처럼 로드한다.</li>
+        </ul>
+        <p>이 구분이 실무에 주는 함의가 작지 않다. 서브에이전트 정의의 <code>skills</code> 필드에 묶어 둔 플레이북에 의존하는 에이전트를 팀원으로 띄우면, 그 Skills이 자동 주입되지 않기 때문에 의도대로 안 돌 수 있다. 팀원으로 재사용할 에이전트라면 Skills·MCP에 대한 전제를 본문 안에 한번 더 풀어 두거나, 팀원이 로드하는 환경에 해당 Skill이 이미 설치되어 있어야 한다.</p>
+        <h2 id="권한-리드로부터-상속한다">권한 — 리드로부터 상속한다</h2>
+        <p>팀원의 권한 모드는 스폰 시점에 <strong>리드의 모드를 그대로 상속</strong>한다. 즉 리드가 <code>--dangerously-skip-permissions</code>로 떠 있었다면 모든 팀원이 같은 상태로 떠오른다. 이 시나리오가 감각적으로 무서운 이유는, 서브에이전트와 달리 팀원이 자기 컨텍스트·자기 도구 루프를 가진 <strong>별개의 세션</strong>이기 때문이다. 한 사람이 들고 있던 마스터 키의 복사본이 세 개, 다섯 개로 늘어나는 격이다.</p>
+        <p>스폰 후 팀원 단위로 모드를 조정할 수는 있지만, <strong>스폰 시점에 팀원마다 다른 초기 모드를 지정하지는 못한다.</strong> 팀원에게 민감한 경로 접근이 발생하면 허락 프롬프트가 리드 쪽으로 버블업된다. 팀으로 상시 돌리는 워크플로라면 마찰 줄이기용 allow 규칙을 <code>settings.json</code>에 미리 정리해 두는 편이 현명하다. 운영과 거버넌스의 더 넓은 관점은 Part 5에서 이어 다룬다.</p>
+        <h2 id="팀-전용-훅-3종">팀 전용 훅 3종</h2>
+        <p>Part 3.3에서 본 훅 시스템은 팀이 도입되면서 <strong>세 개의 새 이벤트</strong>를 추가했다. 세 이벤트 모두 matcher를 지원하지 않고 <strong>매 이벤트마다 발화</strong>한다.</p>
+        <table>
+        <thead>
+        <tr>
+        <th>훅</th>
+        <th>발화 시점</th>
+        <th>추가 입력</th>
+        <th>exit 2 효과</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr>
+        <td><code>TeammateIdle</code></td>
+        <td>팀원이 idle로 들어가기 직전</td>
+        <td><code>teammate_name</code>, <code>team_name</code></td>
+        <td>idle 차단(계속 일하도록)</td>
+        </tr>
+        <tr>
+        <td><code>TaskCreated</code></td>
+        <td>TaskCreate 도구 호출 시</td>
+        <td><code>task_id</code>, <code>task_subject</code>, <code>task_description?</code>, <code>teammate_name?</code>, <code>team_name?</code></td>
+        <td>태스크 생성 취소 + stderr 피드백</td>
+        </tr>
+        <tr>
+        <td><code>TaskCompleted</code></td>
+        <td>태스크 완료 표시 시</td>
+        <td>동일</td>
+        <td>완료 표시 차단 + stderr 피드백</td>
+        </tr>
+        </tbody>
+        </table>
+        <p>훅 스크립트는 JSON으로 <code>{"continue": false, "stopReason": "..."}</code>를 출력해 해당 팀원을 정지시킬 수도 있다. <code>TaskCreated</code>·<code>TaskCompleted</code>는 <code>decision: "block"</code>과 <code>reason</code> 필드를 추가로 받아 동일한 효과를 낸다.</p>
+        <p>짧은 예시 하나. 어떤 팀원이 보호 경로의 파일을 건드리는 태스크를 만들면 생성을 막는 훅이다.</p>
+        <blockquote>
+        <p><strong>예시 — <code>.claude/settings.json</code> 일부</strong><br>
+        <code>json
+        {
+          "hooks": {
+            "TaskCreated": [
+              {
+                "hooks": [
+                  { "type": "command",
+                    "command": "node scripts/guard-task.js" }
+                ]
+              }
+            ]
+          }
+        }</code><br>
+        <code>guard-task.js</code>가 표준 입력으로 받은 태스크 페이로드를 검사한 뒤, 금지 경로가 걸리면 exit 코드 2로 종료하면서 stderr에 사유를 써 주면 태스크 생성이 취소되고 팀원에게 피드백이 돌아간다.</p>
+        </blockquote>
+        <h2 id="비용-약-7배라는-숫자">비용 — "약 7배"라는 숫자</h2>
+        <p>공식 비용 문서는 이렇게 적는다. <strong>"Agent teams use approximately 7× more tokens than standard sessions when teammates run in plan mode."</strong> 팀원을 플랜 모드로 돌릴 때 기준 일반 세션의 약 7배다. 토큰 사용량은 팀 크기에 거의 선형으로 비례한다. 팀원 하나당 별도의 세션이 돌고, 각자 자기 <code>CLAUDE.md</code>와 Skills, MCP 도구 응답을 자기 창에 채우기 때문이다.</p>
+        <p>Part 3.5에서 다진 "컨텍스트 예산" 감각이 여기서 한 번 더 시험대에 오른다. 무인으로 돌지는 않지만, 팀은 같은 시간대에 창을 여러 개 열어 놓고 돌리기 때문에 <strong>예산이 동시에 여러 방향으로 빠져나간다</strong>. 운영 가이드 여섯 가지를 요약한다.</p>
+        <ul>
+        <li><strong>팀원은 Sonnet을 기본으로.</strong> 리드는 Opus여도 팀원 전원을 Opus로 돌릴 이유는 드물다. 판단은 리드가 모으고 팀원은 관점별 분업에 집중한다.</li>
+        <li><strong>팀 규모는 3~5명이 스위트 스폿.</strong> 그 이상으로 늘리면 broadcast 비용과 조율 지연이 같이 오른다.</li>
+        <li><strong>팀원당 태스크는 5~6개 선.</strong> 더 많아지면 팀원 자체가 스스로 조율에 허덕인다.</li>
+        <li><strong>스폰 프롬프트를 짧게.</strong> <code>CLAUDE.md</code>·MCP·Skills는 팀원이 자동 로드한다. 이미 파일에 있는 내용을 스폰 프롬프트에 복붙하지 말 것.</li>
+        <li><strong>정리는 빠르게.</strong> 닫지 않은 팀원은 idle이어도 토큰을 소모한다. 작업이 끝나면 바로 셧다운 요청.</li>
+        <li><strong>broadcast는 아껴 쓰기.</strong> 앞에서 본 폭주 패턴은 비용 측면에서도 재앙이다.</li>
+        </ul>
+        <p>Part 3.5에서 "메인 창은 얕게, 무거운 일은 격리해서, 필요한 사람에게만 풍부하게"라고 요약한 원칙이 팀에도 그대로 적용된다. 다만 여기서는 "필요한 팀원에게만 풍부하게"가 된다.</p>
+        <h2 id="언제-팀을-만들고-언제-만들지-말아야-하는가">언제 팀을 만들고, 언제 만들지 말아야 하는가</h2>
+        <p>공식 문서가 제시하는 대표 사용 사례 다섯 가지는 다음과 같다.</p>
+        <ol>
+        <li><strong>병렬 PR 리뷰</strong> — 보안·성능·테스트 커버리지 관점의 팀원 3~4명이 같은 PR을 동시에 읽고 자기 영역을 보고.</li>
+        <li><strong>과학 토론 스타일 디버깅</strong> — 팀원 5명이 각자 가설을 내놓고 서로 반증하며 원인을 좁힘. "혼자 추리"의 맹점을 뚫는다.</li>
+        <li><strong>피처 모듈 병행 구현</strong> — 겹치지 않는 파일 소유권을 가진 팀원들이 동시에 다른 모듈을 구현.</li>
+        <li><strong>레이어 교차 조율</strong> — 프런트·백·테스트 팀원이 계약(interface)을 맞춰가며 이어 짜기.</li>
+        <li><strong>리서치·리뷰</strong> — 쓰기 권한이 아예 필요 없는 조사·검토. <strong>가장 낮은 리스크의 입문 사례</strong>로 권장된다.</li>
+        </ol>
+        <p>처음 팀을 다뤄 본다면 5번부터 들어가는 것이 안전하다. 쓰기 없는 리서치 팀은 파괴적 사고가 원천적으로 불가능하고, broadcast·message·공유 태스크 같은 팀 메커니즘을 낮은 긴장도에서 익힐 수 있다.</p>
+        <p>반대로 팀이 <strong>어울리지 않는 장면</strong>도 뚜렷하다. 관점 하나로 충분한 단발 리뷰, 몇 분이면 끝나는 짧은 태스크, 컨텍스트가 크지 않은 수정 작업—이런 일에 팀을 꺼내면 팀원 스폰 비용만 회수하지 못한다. 단일 관점 작업의 병렬 처리는 여전히 서브에이전트의 영역이다. "토론과 교차 검증이 품질을 높이는가"라는 질문에 자신 있게 예라고 답하지 못하면, 팀은 아직 이르다.</p>
+        <h2 id="한계와-주의사항">한계와 주의사항</h2>
+        <p>현재 버전 기준으로 반드시 인지해야 할 제약들을 묶어 둔다.</p>
+        <ul>
+        <li><strong><code>/resume</code>·<code>/rewind</code>는 in-process 팀원을 복원하지 못한다.</strong> 재개된 리드 세션이 "아직 있는 줄 아는" 팀원에게 메시지를 보내려다 실패하는 시나리오가 현장에서 보고된다. 팀이 돌던 세션을 재개할 때는 팀 상태를 먼저 확인한다.</li>
+        <li><strong>완료 표시 누락.</strong> 앞서 말한 그 문제다. 리드의 주기적 점검으로 커버한다.</li>
+        <li><strong>셧다운 지연.</strong> 팀원이 현재 턴·도구 호출을 마무리한 뒤 닫히므로 즉시 종료가 아니다. 긴 작업이 걸려 있다면 그만큼 기다려야 한다.</li>
+        <li><strong>세션당 팀 하나.</strong> 한 리드가 동시에 두 팀을 운영할 수 없다.</li>
+        <li><strong>중첩 팀 금지.</strong> 팀원도 자기 팀을 만들 수 없다. 서브에이전트의 2단계 제한과 같은 이유(통제·비용)로 의도적으로 막혀 있다.</li>
+        <li><strong>리드 고정.</strong> 다른 팀원으로 리드 권한을 이양하는 기능은 없다. 리드가 중단되면 팀도 끝난다.</li>
+        <li><strong>같은 파일시스템을 공유한다.</strong> 팀원들은 서로의 파일을 동시에 건드릴 수 있다. 겹치지 않는 <strong>파일 소유권</strong>(팀원 A는 <code>src/api/</code>, 팀원 B는 <code>src/ui/</code> 식)을 스폰 프롬프트에서 명시하는 것이 현실적 대책이다. 엄격한 격리가 필요하면 git worktree를 수동으로 분리해 각 팀원이 다른 디렉터리에서 돌게 세팅해야 한다. 서브에이전트의 <code>isolation: worktree</code>처럼 자동으로 되지는 않는다.</li>
+        </ul>
+        <h2 id="part-3을-닫으며">Part 3을 닫으며</h2>
+        <p>Part 3.2부터 여기까지 다섯 장으로 이어진 "핵심 구성 요소"를 이 장에서 마친다. 슬래시 커맨드·Skills로 반복을 묶고, 서브에이전트로 한 세션 안의 분업을 만들고, 훅으로 자동 안전장치를 걸고, MCP로 바깥을 잇고, 메모리·컨텍스트로 흐름의 바닥을 지키다가, 마지막에 이르러 팀으로 <strong>세션 바깥의 협업</strong>까지 넓혔다. 서브에이전트가 "혼자 여러 조수를 쓰는 실무자"였다면, 팀은 "여러 실무자가 공유 보드 앞에서 말을 주고받는 방"이다. 둘은 대체재가 아니라, 일의 성격에 따라 선택하는 두 도구다.</p>
+        <p>다음 Part 4는 이 합주를 <strong>터미널 바깥으로</strong> 옮긴다. 사람이 앞에 앉아 있지 않아도 정해진 이벤트와 시간에 맞춰 에이전트가 스스로 돌아가는 세계—Claude Agent SDK와 Managed Agents—가 거기서 기다린다. 지금까지 다진 권한·컨텍스트·격리 감각이 그곳에서 한 번 더 시험대에 오른다.</p>
+      </article>
+    </main>
+    <nav class="chapter-nav chapter-nav-bottom" aria-label="챕터 이동">
+      <a href="part3_05_memory_context.html">← Part 3.5</a>
+      <span class="nav-toc"><a href="../index.html">목차로 돌아가기</a></span>
+      <a href="part4_01_agent_sdk.html">Part 4.1 →</a>
+    </nav>
+    <footer class="page-footer">
+      <p>AI 에이전트 가이드북 · Claude Code로 완성하는 AI 에이전트 실무</p>
+      <p>저자: Giyeon Hwang &lt;<a href="mailto:giyeon.hwang00@gmail.com">giyeon.hwang00@gmail.com</a>&gt;</p>
+    </footer>
+  </div>
+</body>
+</html>

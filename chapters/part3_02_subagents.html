@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Part 3.2. 서브에이전트(Subagent) — AI 에이전트 가이드북</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+  <a href="#main" class="skip-link">본문 바로가기</a>
+  <div class="page-wrapper">
+    <nav class="chapter-nav chapter-nav-top" aria-label="챕터 이동">
+      <a href="part3_01_slash_skills.html">← Part 3.1</a>
+      <span class="nav-toc"><a href="../index.html">목차로 돌아가기</a></span>
+      <a href="part3_03_hooks.html">Part 3.3 →</a>
+    </nav>
+    <main id="main">
+      <article class="chapter-body">
+        <h1 id="part-32-서브에이전트subagent">Part 3.2 서브에이전트(Subagent)</h1>
+        <p>앞 장에서 우리는 반복 작업을 <code>/명령</code>과 Skills로 캡슐화했다. 자주 쓰는 플레이북을 재사용하는 장치였다. 그러나 어떤 작업은 "반복"의 문제가 아니라 "분업"의 문제다. 같은 대화 안에서 모든 일을 다 처리하려다 보면 컨텍스트가 뒤엉키고, 잘못하면 리서치 중에 쌓인 수천 줄의 문서가 최종 글쓰기에 필요한 집중력을 갉아먹는다. 이럴 때 필요한 것이 <strong>서브에이전트(subagent)</strong> 다.</p>
+        <p>Part 1에서 우리는 서브에이전트를 "격리된 컨텍스트·도구·권한을 가진 위임형 에이전트"라고 짧게 언급했다. 이 장에서는 그 정의를 풀어, 왜 필요한지부터 정의 파일을 쓰는 방법, 위임·병렬·보고 패턴, 그리고 설계할 때 조심해야 할 실패 지점까지 차례로 짚는다.</p>
+        <h2 id="왜-별도-에이전트가-필요한가">왜 별도 에이전트가 필요한가</h2>
+        <p>개발자 관점에서 서브에이전트는 "경계가 있는 멀티 에이전트 협업"이다. 비개발자 독자라면 이렇게 그려 보자. 혼자 일하는 실무자가 마케팅 자료를 만든다고 하자. 시장 조사도, 초안 작성도, 오탈자 점검도, 이해관계자 피드백 반영도 전부 자기 머릿속 한 작업대에서 처리한다. 책상 위가 금세 엉망이 된다. 반면 "조사 담당", "작성 담당", "검수 담당" 세 사람을 따로 두면 각자 자기 자료만 보고 자기 판단만 한다. 책상이 분리되어 있으니 서로의 자료가 섞이지 않는다. 서브에이전트는 바로 이 분리된 책상을 만들어주는 장치다.</p>
+        <p>조금 더 엄밀히 말하면 서브에이전트는 다음 네 가지 이득을 노리고 쓴다.</p>
+        <p><strong>첫째, 컨텍스트 분리다.</strong> 메인 대화가 한 세션 내내 주고받는 모든 내용—파일 내용, 도구 결과, 중간 추론—은 전부 모델의 컨텍스트 창에 쌓인다. Part 1에서 언급한 대로 이 창은 유한한 자원이다. 리서치처럼 "많이 읽고 조금 요약"하는 작업을 메인에서 직접 하면 읽은 원문 전체가 메인 창에 남는다. 서브에이전트는 별도 컨텍스트 창에서 돌고 <strong>결과 요약만</strong> 메인에 반환한다. 창을 깨끗하게 유지하는 수단이다.</p>
+        <p><strong>둘째, 도메인 전문성이다.</strong> 서브에이전트는 자신만의 시스템 프롬프트를 가진다. "너는 코드 리뷰어다. 스타일·보안·에지 케이스를 본다", "너는 사실 검증자다. 출처가 없는 주장은 전부 지적하라" 같은 역할 정의를 문서 한 장으로 고정할 수 있다. 한 번 정의해 두면 같은 역할이 필요할 때마다 같은 기준으로 일한다. 매번 "너는 이런 입장에서 봐줘"라고 프롬프트에 써 넣는 것보다 안정적이다.</p>
+        <p><strong>셋째, 병렬성이다.</strong> 독립적인 하위 작업은 동시에 돌릴 수 있다. 예컨대 초안 하나를 Fact Checker와 Human Reviewer가 동시에 읽도록 하는 식이다. 이 가이드북의 워크플로우가 바로 그 구조다.</p>
+        <p><strong>넷째, 권한 최소화다.</strong> 서브에이전트에는 허용 도구 목록을 별도로 지정할 수 있다. 예컨대 코드 리뷰어에게는 <code>Read</code>, <code>Grep</code>, <code>Glob</code>만 주고 <code>Write</code>, <code>Edit</code>는 막아 둔다. 그러면 "리뷰어가 실수로 파일을 고쳐 버렸다"는 사고 자체가 원천적으로 불가능해진다. 권한은 공손한 요청이 아니라 물리적 경계이기 때문이다.</p>
+        <p>네 가지 이득이 전부 적용되는 경우는 드물지만, 하나만 해당해도 서브에이전트를 꺼낼 이유는 충분하다.</p>
+        <h2 id="서브에이전트의-구성과-정의-파일">서브에이전트의 구성과 정의 파일</h2>
+        <p>서브에이전트는 결국 하나의 마크다운 파일이다. 파일 이름이 곧 에이전트 식별자가 되고, 파일 맨 위의 <strong>YAML 프런트매터</strong>가 설정이 되며, 본문이 그대로 <strong>시스템 프롬프트</strong>가 된다. 형식이 단순해서 개발자가 아니어도 몇 분이면 한 개를 만들 수 있다.</p>
+        <h3 id="먼저-써-보는-가장-짧은-경로-agents-인터랙티브-생성">먼저 써 보는 가장 짧은 경로 — <code>/agents</code> 인터랙티브 생성</h3>
+        <p>공식 문서가 권장하는 입문 동선은 손으로 파일을 적는 것이 아니라 Claude Code 안의 <strong><code>/agents</code> 인터랙티브 메뉴</strong>다. 터미널 앞에 앉았다면 아래 다섯 걸음이면 된다.</p>
+        <ol>
+        <li>세션에서 <code>/agents</code>를 입력해 서브에이전트 관리 화면을 연다.</li>
+        <li><strong>Create new agent</strong>를 고르고, 이 서브에이전트가 <strong>프로젝트용</strong>인지 <strong>사용자용(모든 프로젝트 공통)</strong>인지 선택한다.</li>
+        <li>첫 초안은 Claude에게 맡기는 편이 좋다. "코드 변경이 있으면 품질·보안을 리뷰하는 역할" 정도의 한 문장만 주면 <code>name</code>·<code>description</code>·본문 초안을 자동으로 채워 준다.</li>
+        <li>생성된 정의 위에서 <strong>허용 도구(<code>tools</code>)와 모델(<code>model</code>)을 좁힌다</strong>. 리뷰어라면 <code>Read, Glob, Grep</code>만 남기고 <code>Write</code>·<code>Edit</code>는 뺀다.</li>
+        <li>저장하면 <strong>같은 세션에서 즉시 사용 가능</strong>하다. <code>code-reviewer</code> 같은 이름이 붙었다면 "이 브랜치를 리뷰해 줘"라고만 말해도 메인이 자동 위임하고, 확실히 부르고 싶다면 입력창에 <code>@agent-code-reviewer</code>를 붙여 <strong>@-멘션</strong>한다.</li>
+        </ol>
+        <p>CLI 바깥에서 부르고 싶다면 <code>claude --agent code-reviewer</code>로 세션을 바로 해당 에이전트로 띄우는 방법도 있다. 예컨대 GitHub Actions에서 특정 잡만 <code>code-reviewer</code>로 실행하고 싶을 때 쓴다.</p>
+        <h3 id="정의-파일을-직접-적는-경로-고급">정의 파일을 직접 적는 경로 (고급)</h3>
+        <p><code>/agents</code>가 만들어 주는 파일은 결국 <code>.claude/agents/&lt;name&gt;.md</code>에 떨어진다. 한 번 구조를 익히고 나면 에디터에서 직접 편집하는 편이 빠를 때가 많다. 프로젝트 루트의 <code>.claude/agents/code-reviewer.md</code>에 다음과 같이 적으면 그 프로젝트에서 <code>code-reviewer</code>라는 서브에이전트가 사용 가능해진다.</p>
+        <pre><code class="language-markdown">---
+        name: code-reviewer
+        description: 코드 변경 직후 품질·보안·모범사례 리뷰를 담당. 변경이 있으면 자동 호출 우선.
+        tools: Read, Glob, Grep
+        model: sonnet
+        ---
+
+        You are a senior code reviewer. For each review:
+        1. git diff로 변경 범위를 파악한다.
+        2. 스타일·보안·에지 케이스를 확인한다.
+        3. 구체적 파일/라인 레퍼런스와 개선안을 제시한다.
+        수정은 직접 하지 말고, 메인 에이전트에게 제안만 돌려준다.
+        </code></pre>
+        <blockquote>
+        <p><strong>주의</strong>: 수동으로 파일을 추가한 서브에이전트는 <strong>세션 시작 시 로드</strong>되므로, 이미 열려 있는 세션에서는 바로 보이지 않는다. 현재 세션에서 즉시 반영하려면 Claude Code를 <strong>다시 시작</strong>하거나 <strong><code>/agents</code>를 한 번 열어</strong> 목록을 재로드한다. 초심자가 가장 자주 막히는 지점이다.</p>
+        </blockquote>
+        <p>프런트매터에서 자주 쓰는 필드는 이렇게 정리된다.</p>
+        <ul>
+        <li><strong>name</strong>(필수): 소문자·하이픈으로 된 식별자. <code>code-reviewer</code>, <code>fact-checker</code>처럼 쓴다.</li>
+        <li><strong>description</strong>(필수): 메인 에이전트가 "이 서브에이전트를 부를지 말지"를 판단할 때 읽는 문장이다. <strong>언제 이 에이전트를 호출해야 하는지</strong>를 간결하고 구체적으로 쓰는 편이 좋다.</li>
+        <li><strong>tools</strong>: 허용 도구 화이트리스트. 생략하면 메인 대화의 도구를 모두 상속한다. 리뷰어·검증자처럼 읽기만 하는 역할은 여기서 반드시 축소한다.</li>
+        <li><strong>model</strong>: <code>sonnet</code>, <code>opus</code>, <code>haiku</code> 같은 별칭 또는 전체 ID(예: <code>claude-opus-4-7</code>)를 쓴다. <code>inherit</code>(기본)이면 메인 세션의 모델을 물려받는다. 탐색·요약만 하는 에이전트를 Haiku로 돌리면 비용이 크게 줄어든다.</li>
+        <li><strong>permissionMode</strong>: <code>default</code>, <code>acceptEdits</code>, <code>plan</code>, <code>auto</code>, <code>dontAsk</code>, <code>bypassPermissions</code> 6종이 공식 값이다. 메인보다 느슨하게 설정해도 안전한 범위 안에서만 작동한다. 반대로 더 엄격하게 고정할 수는 있다.</li>
+        <li><strong>memory</strong>: <code>user</code>, <code>project</code>, <code>local</code> 중 하나. 지정하면 해당 서브에이전트 전용 <code>MEMORY.md</code>가 생겨 세션을 넘어 학습을 누적한다. 팀 공유를 원한다면 <code>project</code>가 자연스럽다.</li>
+        </ul>
+        <p>이 외에도 <code>disallowedTools</code>(블랙리스트), <code>maxTurns</code>(루프 상한), <code>skills</code>(시작 시 주입할 Skills 목록), <code>mcpServers</code>(이 에이전트 전용 MCP 서버), <code>hooks</code>(수명주기 훅), <code>isolation: worktree</code>(임시 git worktree에서 실행), <code>color</code>(UI 표시용), <code>effort</code>(추론 강도) 같은 필드가 있다. 처음에는 위의 여섯 개만 기억하면 충분하다.</p>
+        <p>파일을 어디에 두느냐에 따라 스코프가 달라진다.</p>
+        <ul>
+        <li><strong>프로젝트 스코프</strong> — 저장소 안의 <code>.claude/agents/*.md</code>. 팀이 버전 관리로 공유한다. 이 가이드북 프로젝트에 있는 <code>Writer</code>, <code>Fact Checker</code>, <code>Human Reviewer</code> 역할도 원칙적으로 여기에 둘 수 있다.</li>
+        <li><strong>사용자 스코프</strong> — 홈 디렉토리의 <code>~/.claude/agents/*.md</code>. 내가 어떤 프로젝트에서 일하든 따라오는 "내 개인 조수"들이다.</li>
+        <li><strong>플러그인·Managed</strong> — 조직 배포용 상위 스코프. 자세한 우선순위는 뒤에서 언급한다.</li>
+        </ul>
+        <p>같은 이름의 파일이 여러 스코프에 있으면 상위 스코프가 이긴다. 공식 우선순위는 <strong>Managed &gt; <code>--agents</code> CLI JSON &gt; 프로젝트 <code>.claude/agents/</code> &gt; 사용자 <code>~/.claude/agents/</code> &gt; 플러그인</strong> 순이다. 조직이 배포한 정책이 개인 취향에 덮이지 않도록 설계되어 있다. 참고로 플러그인 서브에이전트는 보안상 <code>hooks</code>, <code>mcpServers</code>, <code>permissionMode</code> 필드가 무시된다—조직이 배포한 플러그인이 호스트 환경의 권한·훅 정책을 임의로 덮어쓰지 못하도록 막아 둔 장치다.</p>
+        <p>작은 주의점 하나. 서브에이전트 안에서는 <code>cd</code> 명령이 Bash 호출 사이에 유지되지 않는다. 매 호출마다 작업 디렉토리가 리셋된다. 파일 경로는 항상 절대 경로로 다루는 습관이 좋다.</p>
+        <h3 id="수명주기와-컨텍스트-격리의-실제-흐름">수명주기와 컨텍스트 격리의 실제 흐름</h3>
+        <p>말이 추상적으로 들릴 수 있으니 한 사이클의 실제 흐름을 그려 본다. 메인 에이전트가 Agent 도구로 서브에이전트를 호출하는 순간, 새로운 컨텍스트 창 하나가 열린다. 이 창에는 서브에이전트 정의 파일의 본문이 <strong>시스템 프롬프트로 주입</strong>되고, 메인이 위임 메시지에 적은 입력이 그 위에 얹힌다. 서브에이전트는 자기 도구 목록—<code>tools</code>로 좁혀진—안에서 도구 루프를 돈다. 자기 컨텍스트 안에서 파일을 읽고 검색하고 추론한다. 작업이 끝나면 단 하나의 <strong>결과 텍스트</strong>를 반환한다. 메인에 들어오는 것은 그 한 메시지뿐이다. 그 사이 서브에이전트가 읽었던 원문, 시도했던 도구 호출, 중간 추론은 메인 컨텍스트에 흔적을 남기지 않고 사라진다. 그래서 메인의 창이 깨끗하게 유지된다.</p>
+        <p>여기서 한 번 강조해 두자. 서브에이전트가 보는 시스템 프롬프트는 <strong>자기 정의 파일의 본문뿐</strong>이다. 메인 세션의 <code>CLAUDE.md</code>도, Claude Code 본체의 시스템 프롬프트도 자동으로 상속되지 않는다(환경 정보만 들어온다). 메인 에이전트가 알고 있는 암묵적 규칙—프로젝트 컨벤션, 말투, 공유 약속—은 서브에이전트에게는 존재하지 않는 세계다. 공유해야 하는 지침이 있다면 본문에 직접 적거나, 뒤에서 볼 <code>skills</code> 필드로 명시 주입해야 한다.</p>
+        <h3 id="격리-모드-isolation-worktree">격리 모드 — <code>isolation: worktree</code></h3>
+        <p>서브에이전트의 격리를 한 단계 더 강하게 거는 옵션이 <code>isolation: worktree</code>다. 같은 저장소를 임시 git worktree로 복제해 그 안에서 서브에이전트를 동작시킨다. 결과적으로 산출물이 메인 작업 트리를 직접 건드리지 않는다. 위험한 자동 변경—대규모 리팩터링, 마이그레이션, 의존성 업그레이드—을 분리된 작업장에서 먼저 시도해 보고, 결과를 사람이 검토한 뒤 메인 트리에 반영하는 식의 안전장치로 쓴다.</p>
+        <h2 id="호출과-위임-패턴">호출과 위임 패턴</h2>
+        <p>서브에이전트를 부르는 방식은 크게 세 가지다.</p>
+        <p><strong>첫째, 메인 에이전트의 내재된 위임.</strong> 사용자가 "이 PR을 리뷰해줘"라고 말하면 메인 에이전트가 프런트매터의 <code>description</code>을 근거로 "<code>code-reviewer</code>를 부를 때다"라고 스스로 판단해 호출한다. 사용자는 특정 에이전트 이름을 댈 필요가 없다. 대신 <code>description</code>에 <strong>어떤 상황에서 이 에이전트를 꺼낼지</strong>가 구체적으로 적혀 있어야 한다. 이 판단의 정확도가 곧 서브에이전트 생태계의 체감 품질을 좌우한다.</p>
+        <p><strong>둘째, 명시적 호출.</strong> 메인이 특정 서브에이전트를 직접 지정해 부르는 방식이다. 자연어·@-멘션·CLI 플래그의 세 입구가 있다. (1) 가장 가벼운 쪽은 자연어로 "<code>code-reviewer</code>로 리뷰해 줘"라고 이름을 못박는 것이다. (2) 입력창에서는 <code>@agent-code-reviewer</code>처럼 <strong><code>@agent-&lt;이름&gt;</code> 멘션</strong>으로 바로 호출할 수 있다. 같은 이름이 여러 스코프에 있을 때 특히 유용하다. (3) 세션 자체를 특정 서브에이전트로 띄우고 싶다면 터미널에서 <code>claude --agent code-reviewer</code>로 시작한다. GitHub Actions 같은 CI에서 정해진 역할만 돌릴 때 쓴다. 그리고 메인이 Agent 도구로 직접 <code>subagent_type</code>을 지정해 부르는 <strong>SDK·스크립트 경로</strong>가 따로 있다(과거 문서에서 <code>Task</code> 도구로 불렸으나 v2.1.63에서 <code>Agent</code>로 개명되었다). 기본 내장 서브에이전트 중 <code>general-purpose</code>, <code>Explore</code>(읽기 전용 탐색), <code>Plan</code>(플랜 모드 연구)은 이 경로에서 이름을 직접 지정해 부르는 대표적 대상이다. 이 외 <code>statusline-setup</code>, <code>Claude Code Guide</code> 같은 특수 목적 내장 에이전트도 존재한다. 이 책 자체의 워크플로우도 같은 패턴 위에 서 있다.</p>
+        <p><strong>셋째, 병렬 호출.</strong> 독립된 두 작업을 한 번에 띄우는 패턴이다. 이 가이드북의 경우 Fact Checker와 Human Reviewer가 서로를 참조할 필요 없이 같은 초안을 평가하므로 병렬 호출 대상이다. 메인 에이전트가 한 메시지에서 두 Agent 도구를 동시에 호출해 두 결과를 함께 받아 보는 식이다. 시간은 절반으로 줄고, 컨텍스트 오염도 각자 자신의 창 안에서만 일어난다. 다만 토큰은 합산이라는 점을 잊지 말아야 한다. 같은 메인 메시지에서 두 서브에이전트를 동시에 띄우면 그 시점의 토큰·금액 사용량은 두 배로 잡힌다. 시간을 사는 대신 비용을 미리 지불하는 셈이라, 정말 병렬이 합당할 때만 묶는다.</p>
+        <p>주의해야 할 기술적 경계가 하나 있다. <strong>서브에이전트는 또 다른 서브에이전트를 생성할 수 없다.</strong> Agent 도구 자체가 서브에이전트 내부에서는 제약되기 때문이다(메인 스레드에서만 스폰 가능). 이 제약은 "에이전트가 에이전트를 끝없이 만들어 비용이 폭발한다"는 시나리오를 문법 수준에서 차단한다. 멀티 레벨 오케스트레이션이 정말 필요하면 메인 에이전트가 직접 각 서브에이전트를 순서대로 혹은 병렬로 조율해야 한다.</p>
+        <p>결과 보고 형식도 미리 정해 두는 편이 좋다. 이 가이드북 프로젝트는 모든 하위 에이전트가 같은 모양의 보고서를 돌려보내도록 합의해 두었다. 한 묶음에는 무엇을 했는지, 어떤 파일이 새로 생기거나 바뀌었는지, 그리고 메인이 다음 결정에 앞서 확인해야 할 지점이 무엇인지가 담긴다. 이 세 가지가 일정한 순서로 들어와야 메인이 매번 새로운 포맷을 해석하느라 피로해지지 않는다. 작은 장치 같아 보이지만 오케스트레이션이 커질수록 차이가 크게 벌어진다.</p>
+        <h2 id="설계-원칙과-실패-패턴">설계 원칙과 실패 패턴</h2>
+        <p>좋은 서브에이전트와 그렇지 못한 서브에이전트를 가르는 기준은 의외로 단순하다.</p>
+        <p><strong>첫째, 책임 단일성.</strong> 한 에이전트가 조사도 하고, 글도 쓰고, 검수도 하면 결국 메인과 다를 게 없다. "이 에이전트는 오직 X만 한다"가 한 문장으로 나와야 한다. 이 가이드북의 Writer가 사실 확인까지 겸하지 않는 이유, Fact Checker가 수정 권한을 갖지 않는 이유가 여기에 있다.</p>
+        <p><strong>둘째, 입출력 스키마 명시.</strong> 어떤 정보가 들어오고 어떤 형태로 결과를 돌려주는지를 고정한다. 예컨대 리뷰어는 "파일 경로 + 라인 범위 + 개선안"의 형태로만 보고한다고 정해 둔다. 자유 서술은 재활용이 어렵다.</p>
+        <p><strong>셋째, 도구 권한 최소화.</strong> 읽기면 충분한 역할에 쓰기 권한을 주지 않는다. Fact Checker에게 Write를 주지 않는 것이 대표적인 예다. <code>tools</code>, <code>disallowedTools</code>로 명시한다.</p>
+        <p><strong>넷째, 실패 시 명확한 보고.</strong> "모르겠다", "자료가 부족하다", "3회 실패했다"를 감추지 않고 그대로 메인에 올리게 만든다. 장시간 루프에 갇히는 사고의 절반 이상이 "스스로 해결하려다 비용만 태우는" 상황에서 발생한다.</p>
+        <p>이 원칙을 뒤집으면 흔한 실패 패턴이 보인다. 조사 전문 에이전트의 결과를 메인이 검증 없이 신뢰해 그대로 출간하는 <strong>잘못된 위임</strong>, 리뷰어가 수정까지 해버려 Writer의 의도를 지우는 <strong>권한 남용</strong>, 테스트를 통과시키겠다고 프로덕션 코드까지 고치는 <strong>역동작</strong>, 여러 서브에이전트를 동시에 띄워 하루치 토큰 예산을 반나절 만에 태우는 <strong>병렬 폭주</strong>가 대표적이다. 서브에이전트의 능력이 커질수록 이 사고들의 파급도 커진다. 설계 단계에서부터 "얘는 무엇을 할 수 없는가"를 함께 문서화해 두어야 한다.</p>
+        <p>이 가이드북 자체도 같은 원칙 위에 서 있다. 두 명의 리서처와 Writer, 그리고 Fact Checker, Human Reviewer, HTML Converter — 여섯 역할이 각자 자기 한 가지 일만 맡는다. 리서처는 조사만, Writer는 쓰기만, Fact Checker는 사실 검증만, Human Reviewer는 독자 관점 검수만, HTML Converter는 최종 변환만 한다. 책임이 겹치지 않기 때문에 결과를 합성하는 메인의 일이 비교적 단순해진다. 이 책이 자기 자신을 만드는 과정을 그대로 사례로 쓰는 것이라 조금 메타적이긴 하지만, "잘못된 위임" 실패 패턴에 대한 구조적 해답을 가장 짧게 보여 주는 예이기도 하다.</p>
+        <h2 id="실전-예시">실전 예시</h2>
+        <h3 id="예시-1-리서치와-글쓰기-분담">예시 1 — 리서치와 글쓰기 분담</h3>
+        <p>이 가이드북이 지금 이 순간 돌리고 있는 구조가 그대로 교재다. 메인 에이전트는 목차를 짜고 방향을 잡는다. 자료를 모으는 일은 두 명의 리서처가 나눠 가져간다. 한 사람은 Anthropic 공식 문서를, 다른 한 사람은 실제 사용 사례를 담당한다. 초안을 한국어로 쓰는 일은 Writer가 맡고, 그 초안이 올라오면 Fact Checker와 Human Reviewer가 병렬로 읽어 각자의 관점에서 지적한다. 마지막에 HTML Converter가 마크다운을 HTML로 최종 패키징한다. 각 역할은 독립된 컨텍스트·도구·권한·보고 형식을 가진다.</p>
+        <p>이 분업이 주는 구체적 이득은 무엇인가. 첫째, Writer의 컨텍스트가 리서치 원문으로 뒤덮이지 않는다. 리서치 결과가 <code>research/</code> 디렉토리에 정리된 마크다운으로 이미 존재하고, Writer는 필요한 파일만 읽는다. 둘째, Fact Checker와 Human Reviewer가 동시에 돌기 때문에 검증 단계의 대기 시간이 절반으로 줄어든다. 셋째, HTML Converter만 Sonnet으로 돌려 비용을 최적화한다—글쓰기와 판단은 Opus의 영역이지만, 마크업 변환은 Sonnet이면 충분하다는 판단이다. 그리고 넷째, 각 역할의 기준이 <code>CLAUDE.md</code>에 문서로 고정되어 있어, 몇 개월 뒤 같은 프로젝트에 돌아와도 "누구에게 무엇을 시켰더라"를 다시 해석할 필요가 없다.</p>
+        <p>서브에이전트가 "사람 조직을 모사한 오케스트레이션 장치"라는 비유가 가장 잘 들어맞는 대목이다. 다만 이 모사가 무한히 확장되지는 않는다. 앞서 말한 대로 서브에이전트는 또 다른 서브에이전트를 스폰할 수 없다. 조직도의 깊이는 사실상 2단계—메인과 하위—로 제한된다. 더 복잡한 계층이 필요하면 별도 세션을 띄워 통신하는 <strong>Agent Teams</strong>로 넘어가는 것이 공식적으로 권장되는 경로다. 이 구분은 Part 3.6에서 자세히 다룬다.</p>
+        <h3 id="예시-2-코드-리뷰와-테스트-실행-분담">예시 2 — 코드 리뷰와 테스트 실행 분담</h3>
+        <p>권한 규칙으로 완전히 막을 수도 있지만, 여기서는 기본적인 프롬프트 제약 방식부터 보여준다. 권한 규칙(Part 2) + 훅(Part 3.3)으로 강화하는 방법은 뒤에서 다룬다.</p>
+        <p>한 저장소에 두 개의 서브에이전트를 둔다고 해 보자. 하나는 변경된 코드의 결함을 지적하는 <code>code-reviewer</code>, 다른 하나는 실제로 테스트를 돌려 회귀를 확인하는 <code>tester</code>다. 역할을 겹치지 않게 나누면 다음과 같이 정의된다.</p>
+        <pre><code class="language-markdown">---
+        name: code-reviewer
+        description: 로컬 변경 또는 PR 코드를 읽고 품질·보안 이슈를 구조화해 보고. 수정은 하지 않는다.
+        tools: Read, Glob, Grep
+        model: sonnet
+        memory: project
+        ---
+
+        You are a senior code reviewer...
+        </code></pre>
+        <pre><code class="language-markdown">---
+        name: tester
+        description: 변경된 파일에 대해 관련 테스트 스위트를 찾아 실행하고 회귀 여부만 보고.
+        tools: Read, Bash, Write
+        model: sonnet
+        ---
+
+        당신은 테스트 실행자다. 절대 프로덕션 코드를 수정하지 않는다.
+        1. 변경 파일과 관련된 테스트 경로를 찾는다.
+        2. pytest/jest 등으로 실행한다.
+        3. 실패 시 원인 가설을 1줄로 덧붙여 반환한다.
+        </code></pre>
+        <p>메인 에이전트는 "이 브랜치를 배포 준비 상태로 만들어줘"라는 포괄적 지시를 받으면, <code>code-reviewer</code>로 품질 이슈를 뽑고 <code>tester</code>로 회귀 여부를 확인한 뒤, 두 결과를 모아 사용자에게 "A, B 지점에 이슈가 있고 테스트는 전부 통과했다"는 합성된 답을 낸다. 사용자는 두 에이전트의 존재를 몰라도 된다.</p>
+        <p>이 구조의 묘미는 권한 분리에 있다. <code>code-reviewer</code>는 Write 도구가 없으므로 "실수로 수정을 감행할" 수 없다. <code>tester</code>는 Write를 가지고 있지만 시스템 프롬프트가 "프로덕션 코드 수정 금지"로 못 박혀 있다. 프롬프트만으로 충분하지 않다면 <code>PreToolUse</code> 훅을 붙여 특정 경로의 Write 시도를 실제로 차단할 수도 있다(훅은 다음 장의 주제다).</p>
+        <h2 id="skillsslash-command와의-관계">Skills·Slash Command와의 관계</h2>
+        <p>독자 입장에서 가장 헷갈리는 지점이 여기다. 반복 작업을 캡슐화하는 장치가 슬래시 커맨드와 Skills 그리고 서브에이전트로 세 겹이나 된다. 어떤 것을 언제 써야 하는가.</p>
+        <p>단순화하면 이렇다.</p>
+        <ul>
+        <li><strong>Slash Command(슬래시 커맨드)</strong> — 한 문장의 지시를 단축키처럼 저장한다. "이걸 치면 이 프롬프트가 펼쳐진다." 맥락은 현재 대화에 그대로 녹는다.</li>
+        <li><strong>Skills</strong> — 여러 파일과 절차로 구성된 플레이북이다. 여전히 메인 대화의 컨텍스트 안에서 펼쳐진다. 즉 Skills 본문을 읽는 주체는 현재 세션의 같은 모델이다.</li>
+        <li><strong>Subagent(서브에이전트)</strong> — 별도 컨텍스트·도구·권한을 가진 <strong>다른 인격의 세션</strong>을 연다. 결과 요약만 메인에 돌아온다.</li>
+        </ul>
+        <p>경계를 그리는 간단한 질문을 몇 개 준비해 두면 선택이 쉬워진다. (1) 이 작업이 <strong>메인 대화의 맥락을 오염시키지 않아야</strong> 하는가? 그렇다면 서브에이전트. (2) <strong>다른 권한 집합</strong>이 필요한가? 서브에이전트. (3) 그저 긴 프롬프트를 재사용하고 싶을 뿐인가? 슬래시 커맨드나 Skills로 충분하다. (4) 여러 파일·절차·예시를 묶어 절차적 지식을 공유하고 싶은가? Skills가 적합하다.</p>
+        <p>한 가지 흥미로운 연결 고리. 서브에이전트 프런트매터에는 <code>skills</code> 필드가 있어 "이 서브에이전트가 뜰 때 이러이러한 Skills를 시스템 프롬프트로 미리 주입해 달라"고 지정할 수 있다. 부모 세션의 Skills는 자동으로 상속되지 않으므로, 서브에이전트가 특정 Skills를 전제로 동작해야 한다면 여기서 명시해야 한다. 반대 방향으로, Skills 프런트매터에 <code>context: fork</code>를 주면 그 Skill 본문을 서브에이전트 컨텍스트에서 격리 실행하게 만들 수도 있다. 두 장치는 대체재가 아니라, 각자 자기 자리에서 서로를 부른다.</p>
+        <h2 id="다음-장-예고-hooks">다음 장 예고 — Hooks</h2>
+        <p>서브에이전트로 "누가" 무엇을 할지 정하고 나면, 다음 질문이 생긴다. "어떤 일이 일어날 때 자동으로 무엇을 실행하고 싶다." 예컨대 파일 쓰기 도구가 호출되기 직전에 경로를 검증하고, 위험한 쉘 명령이 감지되면 즉시 막고, 세션이 끝날 때 요약 로그를 생성하고 싶다. 이때 필요한 것이 <strong>훅(Hooks)</strong> 이다. 훅은 에이전트의 라이프사이클 이벤트(도구 호출 전/후, 세션 시작/종료 등)에 외부 스크립트나 HTTP 요청을 꽂아 넣는 장치다. 서브에이전트의 경계가 "누가 무엇을 할 수 있는가"를 규정한다면, 훅은 "그 행동 주변에 어떤 안전장치와 자동화가 걸려 있는가"를 규정한다. 다음 장에서 이어간다.</p>
+      </article>
+    </main>
+    <nav class="chapter-nav chapter-nav-bottom" aria-label="챕터 이동">
+      <a href="part3_01_slash_skills.html">← Part 3.1</a>
+      <span class="nav-toc"><a href="../index.html">목차로 돌아가기</a></span>
+      <a href="part3_03_hooks.html">Part 3.3 →</a>
+    </nav>
+    <footer class="page-footer">
+      <p>AI 에이전트 가이드북 · Claude Code로 완성하는 AI 에이전트 실무</p>
+      <p>저자: Giyeon Hwang &lt;<a href="mailto:giyeon.hwang00@gmail.com">giyeon.hwang00@gmail.com</a>&gt;</p>
+    </footer>
+  </div>
+</body>
+</html>

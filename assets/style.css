@@ -1,0 +1,450 @@
+/* =========================================================
+   AI 에이전트 가이드북 — 공통 스타일시트
+   GitHub Pages · EPUB 양용
+   ========================================================= */
+
+/* ── 리셋 & 베이스 ────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --color-bg:        #fafaf8;
+  --color-surface:   #ffffff;
+  --color-text:      #1a1a1a;
+  --color-muted:     #5a5a5a;
+  --color-accent:    #1d6dcc;
+  --color-accent-dk: #154fa0;
+  --color-border:    #e0ddd8;
+  --color-code-bg:   #f4f3f0;
+  --color-pre-bg:    #1e2030;
+  --color-pre-text:  #cdd6f4;
+  --font-sans: system-ui, "Apple SD Gothic Neo", "Noto Sans KR",
+               "Malgun Gothic", sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code",
+               "Courier New", monospace;
+  --max-width: 720px;
+  --radius: 6px;
+}
+
+html {
+  font-size: 17px;
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--color-bg);
+  color: var(--color-text);
+  line-height: 1.75;
+  padding: 0 1rem 4rem;
+}
+
+/* ── 레이아웃 래퍼 ────────────────────────────────────── */
+.page-wrapper {
+  max-width: var(--max-width);
+  margin: 0 auto;
+}
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  background: var(--color-accent);
+  color: #fff;
+  padding: 0.7rem 1rem;
+  border-radius: var(--radius);
+  text-decoration: none;
+  font-weight: 700;
+  z-index: 1000;
+}
+
+.skip-link:focus {
+  top: 1rem;
+}
+
+.accessibility-note {
+  background: #f0f5fb;
+  border-left: 4px solid var(--color-accent);
+  padding: 0.8rem 1.2rem;
+  border-radius: 0 6px 6px 0;
+  margin-bottom: 2rem;
+  font-size: 0.92rem;
+  color: var(--color-muted);
+}
+
+.download-link-block {
+  margin: -0.75rem 0 2rem;
+}
+
+.download-link-block a {
+  display: inline-block;
+  color: var(--color-accent);
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.download-link-block a:hover {
+  color: var(--color-accent-dk);
+  text-decoration: underline;
+}
+
+/* ── 헤더 (표지 전용) ─────────────────────────────────── */
+.cover-header {
+  text-align: center;
+  padding: 5rem 1rem 3rem;
+  border-bottom: 2px solid var(--color-border);
+  margin-bottom: 3rem;
+}
+
+.cover-header .book-title {
+  font-size: 2.4rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  color: var(--color-text);
+}
+
+.cover-header .book-subtitle {
+  font-size: 1.1rem;
+  color: var(--color-muted);
+  margin-top: 0.6rem;
+  font-weight: 400;
+}
+
+.cover-header .book-meta {
+  margin-top: 2rem;
+  font-size: 0.9rem;
+  color: var(--color-muted);
+  line-height: 2;
+}
+
+.cover-header .book-meta a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.cover-header .book-meta a:hover {
+  text-decoration: underline;
+}
+
+/* ── 목차 (TOC) ───────────────────────────────────────── */
+nav[role="doc-toc"] {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 2rem 2.5rem;
+  margin-bottom: 3rem;
+}
+
+nav[role="doc-toc"] h2 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+  margin-bottom: 1.2rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+nav[role="doc-toc"] ol {
+  list-style: none;
+  counter-reset: toc-part;
+}
+
+nav[role="doc-toc"] > ol > li {
+  counter-increment: toc-part;
+  margin-bottom: 0.8rem;
+}
+
+nav[role="doc-toc"] > ol > li > a {
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+nav[role="doc-toc"] > ol > li > .toc-group-label {
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--color-text);
+}
+
+nav[role="doc-toc"] > ol > li > a:hover {
+  color: var(--color-accent);
+}
+
+nav[role="doc-toc"] ol ol {
+  margin-top: 0.35rem;
+  margin-left: 1.4rem;
+  list-style: none;
+}
+
+nav[role="doc-toc"] ol ol li {
+  margin-bottom: 0.25rem;
+}
+
+nav[role="doc-toc"] ol ol li a {
+  font-size: 0.9rem;
+  color: var(--color-muted);
+  text-decoration: none;
+}
+
+nav[role="doc-toc"] ol ol li a:hover {
+  color: var(--color-accent);
+}
+
+/* ── 챕터 네비게이션 ──────────────────────────────────── */
+.chapter-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.9rem 1.2rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-size: 0.88rem;
+}
+
+.chapter-nav a {
+  color: var(--color-accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.chapter-nav a:hover {
+  text-decoration: underline;
+  color: var(--color-accent-dk);
+}
+
+.chapter-nav .nav-toc {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+
+.chapter-nav .nav-toc a {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+
+.chapter-nav .nav-toc a:hover {
+  color: var(--color-accent);
+}
+
+.chapter-nav .nav-spacer {
+  min-width: 4.25rem;
+}
+
+.chapter-nav-top {
+  margin: 2rem 0 2.5rem;
+}
+
+.chapter-nav-bottom {
+  margin: 3.5rem 0 0;
+}
+
+/* ── 챕터 헤더 ───────────────────────────────────────── */
+.chapter-header {
+  padding: 2.5rem 0 1.5rem;
+  border-bottom: 2px solid var(--color-border);
+  margin-bottom: 2.5rem;
+}
+
+.chapter-header h1 {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+/* ── 본문 타이포그래피 ────────────────────────────────── */
+.chapter-body h1 { font-size: 1.9rem; font-weight: 800; margin: 2.5rem 0 1rem; }
+.chapter-body h2 { font-size: 1.45rem; font-weight: 700; margin: 2.2rem 0 0.8rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--color-border); }
+.chapter-body h3 { font-size: 1.2rem; font-weight: 700; margin: 1.8rem 0 0.6rem; }
+.chapter-body h4 { font-size: 1.05rem; font-weight: 700; margin: 1.5rem 0 0.5rem; }
+.chapter-body h5,
+.chapter-body h6 { font-size: 1rem; font-weight: 600; margin: 1.2rem 0 0.4rem; }
+
+.chapter-body p {
+  margin-bottom: 1.1rem;
+}
+
+.chapter-body ul,
+.chapter-body ol {
+  margin: 0.6rem 0 1.1rem 1.6rem;
+}
+
+.chapter-body li {
+  margin-bottom: 0.35rem;
+}
+
+.chapter-body li > ul,
+.chapter-body li > ol {
+  margin-top: 0.3rem;
+  margin-bottom: 0.3rem;
+}
+
+.chapter-body strong { font-weight: 700; }
+.chapter-body em     { font-style: italic; }
+
+/* ── 인라인 코드 ──────────────────────────────────────── */
+.chapter-body :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.87em;
+  background: var(--color-code-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding: 0.1em 0.4em;
+  color: #c0392b;
+  white-space: nowrap;
+}
+
+/* ── 코드 블록 ────────────────────────────────────────── */
+.chapter-body pre {
+  background: var(--color-pre-bg);
+  border-radius: var(--radius);
+  padding: 1.2rem 1.4rem;
+  overflow-x: auto;
+  margin: 1.2rem 0 1.6rem;
+  line-height: 1.55;
+}
+
+.chapter-body pre code {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--color-pre-text);
+  background: transparent;
+  border: none;
+  padding: 0;
+  white-space: pre;
+}
+
+/* Pygments codehilite */
+.codehilite {
+  border-radius: var(--radius);
+  overflow-x: auto;
+  margin: 1.2rem 0 1.6rem;
+}
+
+.codehilite pre {
+  margin: 0;
+  border-radius: 0;
+}
+
+/* ── 테이블 ───────────────────────────────────────────── */
+.chapter-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  margin: 1.2rem 0 1.6rem;
+  overflow-x: auto;
+  display: block;
+}
+
+.chapter-body th {
+  background: var(--color-code-bg);
+  font-weight: 700;
+  text-align: left;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--color-border);
+}
+
+.chapter-body td {
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.chapter-body tr:nth-child(even) td {
+  background: #f8f8f6;
+}
+
+/* ── 인용 블록 ────────────────────────────────────────── */
+.chapter-body blockquote {
+  border-left: 4px solid var(--color-accent);
+  background: #f0f5fb;
+  padding: 0.8rem 1.2rem;
+  margin: 1.2rem 0 1.6rem;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  color: var(--color-muted);
+}
+
+.chapter-body blockquote p {
+  margin-bottom: 0.4rem;
+}
+
+.chapter-body blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* ── 수평선 ───────────────────────────────────────────── */
+.chapter-body hr {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: 2.5rem 0;
+}
+
+/* ── 이미지 ───────────────────────────────────────────── */
+.chapter-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+}
+
+/* ── 링크 ─────────────────────────────────────────────── */
+.chapter-body a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.chapter-body a:hover {
+  text-decoration: underline;
+  color: var(--color-accent-dk);
+}
+
+/* ── 푸터 ─────────────────────────────────────────────── */
+.page-footer {
+  margin-top: 4rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--color-border);
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--color-muted);
+}
+
+/* ── 반응형 ───────────────────────────────────────────── */
+@media (max-width: 640px) {
+  html { font-size: 15px; }
+
+  .cover-header .book-title { font-size: 1.8rem; }
+
+  .chapter-nav {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+
+  .chapter-body h1 { font-size: 1.5rem; }
+  .chapter-body h2 { font-size: 1.25rem; }
+  .chapter-body h3 { font-size: 1.1rem; }
+
+  nav[role="doc-toc"] {
+    padding: 1.2rem 1.4rem;
+  }
+}
+
+/* ── 인쇄 ─────────────────────────────────────────────── */
+@media print {
+  .chapter-nav { display: none; }
+  body { background: #fff; }
+  .chapter-body pre {
+    background: #f4f4f4;
+    color: #1a1a1a;
+    border: 1px solid #ccc;
+  }
+}
